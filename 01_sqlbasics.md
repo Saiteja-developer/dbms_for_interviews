@@ -322,6 +322,15 @@ SELECT name FROM students WHERE marks > (SELECT AVG(marks) FROM students);
 ### 6.3 Gotchas
 - `= NULL` never matches — use `IS NULL` / `IS NOT NULL`.
 - No aggregate functions allowed in WHERE — that's what `HAVING` is for, evaluated after `GROUP BY`.
+```sql
+SELECT * FROM students
+WHERE AVG(marks) > 85;   -- ❌ Invalid
+
+SELECT department_id
+FROM students
+GROUP BY department_id
+HAVING AVG(marks) > 85;   -- ✅ Correct
+```
 - `AND` binds tighter than `OR` — use parentheses when mixing them.
 
 ---
