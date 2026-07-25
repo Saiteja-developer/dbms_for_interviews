@@ -1,24 +1,21 @@
 # 01 — SQL Basics
 
 > DB used: `college_db`, starting with two tables (`departments`, `students`) that we grow as constraints are introduced.
-> Datatypes used below are explained fully in `00_Datatypes.md` — here we just use them.
+> Datatypes used below are explained fully in `00_Datatypes.md`.
+> **Note:** DCL (GRANT/REVOKE) and TCL (COMMIT/ROLLBACK/SAVEPOINT) are covered later in `10_Advanced_SQL.md`, once transactions make more sense.
 > Sources: MySQL 8.0 Reference Manual, GeeksforGeeks
 
 ---
 
-## Syntax notation used throughout
+## Syntax notation used
 
-`[ ]` = optional. Example:
-```sql
-CREATE TABLE table_name (
-    column_name datatype [constraint]
-);
-```
-`[constraint]` can be skipped. Same notation MySQL's own docs use.
+- `[ ]` = optional part, can be skipped
+- `UPPERCASE` = SQL keyword
+- `lowercase` = placeholder you replace with your own name/value
 
 ---
 
-## 1. Setting up: two tables, no constraints yet
+## 1. Setup — two tables, no constraints yet
 
 ```sql
 CREATE DATABASE college_db;
@@ -39,7 +36,9 @@ CREATE TABLE students (
 );
 ```
 
-At this point MySQL has no idea `students.department_id` relates to `departments.department_id` — that's just a naming convention we chose. Nothing stops duplicate `student_id`s or a `department_id` that doesn't exist anywhere. We'll fix both with constraints below — this mirrors how real schemas get built: rough draft first, rules added as requirements surface.
+- No rules connect the two tables yet — `students.department_id` is just a column name, MySQL doesn't enforce any link.
+- Nothing stops duplicate `student_id`s or a `department_id` that doesn't exist.
+- This is intentional — we fix each gap with a constraint below.
 
 ```sql
 INSERT INTO departments VALUES (1, 'CSE'), (2, 'ECE');
@@ -53,83 +52,159 @@ INSERT INTO students VALUES
 
 ## 2. SQL Categories
 
-| Category | Purpose | Commands |
-|----------|---------|----------|
-| DDL | Structure | CREATE, ALTER, DROP, TRUNCATE, RENAME |
-| DML | Data | INSERT, UPDATE, DELETE |
-| DQL | Reading data | SELECT |
-| DCL | Permissions | GRANT, REVOKE |
-| TCL | Transaction control | COMMIT, ROLLBACK, SAVEPOINT |
+| Category | Purpose | Commands | Covered in |
+|----------|---------|----------|------------|
+| DDL | Structure | CREATE, ALTER, DROP, TRUNCATE, RENAME | This file |
+| DML | Data | INSERT, UPDATE, DELETE | This file |
+| DQL | Reading data | SELECT | This file |
+| DCL | Permissions | GRANT, REVOKE | File 10 |
+| TCL | Transaction control | COMMIT, ROLLBACK, SAVEPOINT | File 10 |
 
-Interview framing: DDL auto-commits in MySQL (can't be rolled back); DML is rollback-able on InnoDB; SELECT is sometimes lumped into DML by textbooks but is its own category (DQL) by the standard classification.
+- DDL auto-commits in MySQL — cannot be rolled back.
+- DML is rollback-able on the InnoDB engine.
+- SELECT is its own category (DQL) by standard classification, even though some textbooks lump it under DML.
 
 ---
 
-## 3. DDL — growing the schema with constraints
+## 3. DDL — Data Definition Language
 
-### 3.1 Full CREATE TABLE syntax
+### 3.1 CREATE — full syntax
 
 ```sql
+CREATE DATABASE database_name;
+
 CREATE TABLE table_name (
     column_name datatype [NOT NULL] [DEFAULT value] [UNIQUE] [PRIMARY KEY] [AUTO_INCREMENT],
     ...
     [PRIMARY KEY (column_name)],
     [FOREIGN KEY (column_name) REFERENCES other_table(other_column)]
 );
+
+CREATE INDEX index_name ON table_name (column_name);
 ```
 
-### 3.2 PRIMARY KEY
+- `CREATE DATABASE` — makes a new empty database (a container for tables).
+- `CREATE TABLE` — makes a new empty table with the given columns.
+- `CREATE INDEX` — adds an index to speed up lookups on a column (covered in depth in the Indexing/DBMS file).
 
+### 3.2 ALTER — full syntax
+
+```sql
+-- Add a new column
+ALTER TABLE table_name ADD column_name datatype [constraint];
+
+-- Add a constraint to an existing column
+ALTER TABLE table_name ADD PRIMARY KEY (column_name);
+ALTER TABLE table_name ADD CONSTRAINT constraint_name UNIQUE (column_name);
+ALTER TABLE table_name ADD CONSTRAINT constraint_name FOREIGN KEY (column_name) REFERENCES other_table(other_column) [ON DELETE action] [ON UPDATE action];
+
+-- Change an existing column's datatype/rules (name stays the same)
+ALTER TABLE table_name MODIFY column_name new_datatype [constraint];
+
+-- Rename AND retype a column in one step (MySQL-specific)
+ALTER TABLE table_name CHANGE old_column_name new_column_name datatype [constraint];
+
+-- Rename a column only (keeps datatype)
+ALTER TABLE table_name RENAME COLUMN old_name TO new_name;
+
+-- Remove a column
+ALTER TABLE table_name DROP COLUMN column_name;
+
+-- Remove a constraint
+ALTER TABLE table_name DROP PRIMARY KEY;
+ALTER TABLE table_name DROP FOREIGN KEY constraint_name;
+ALTER TABLE table_name DROP INDEX constraint_name;   -- used to drop a UNIQUE constraint too
+
+-- Rename the whole table
+ALTER TABLE table_name RENAME TO new_table_name;
+```
+
+- `ADD` → introduces something new (column or constraint) that wasn't there before.
+- `MODIFY` → changes an existing column's datatype/rules, keeps the same name.
+- `CHANGE` → MySQL-only, lets you rename **and** retype in the same statement (`MODIFY` alone cannot rename).
+- `DROP COLUMN` / `DROP PRIMARY KEY` / `DROP FOREIGN KEY` → removes structure, not data (the surrounding table stays).
+
+### 3.3 DROP — full syntax
+
+```sql
+DROP TABLE table_name;
+DROP TABLE IF EXISTS table_name;      -- won't error if the table doesn't exist
+DROP DATABASE database_name;
+DROP INDEX index_name ON table_name;
+```
+
+- Removes the object **and all its data**, permanently. No undo (outside of a backup).
+- `IF EXISTS` is a safety option — prevents an error if you're not sure the object exists (useful in scripts).
+- Fails on a parent table (e.g. `departments`) while a child table (`students`) still holds a `FOREIGN KEY` pointing to it — unless the FK is removed first, or cascade is set up.
+
+### 3.4 TRUNCATE — full syntax
+
+```sql
+TRUNCATE TABLE table_name;
+```
+
+- Deletes **all rows**, keeps the table structure intact.
+- Resets `AUTO_INCREMENT` back to its starting value.
+- Cannot use `WHERE` — it's all-or-nothing.
+- Classified as DDL, not DML — auto-commits, generally cannot be rolled back.
+- Blocked if another table has a `FOREIGN KEY` referencing this table's rows.
+
+### 3.5 RENAME — full syntax
+
+```sql
+RENAME TABLE old_table_name TO new_table_name;
+RENAME TABLE old_name1 TO new_name1, old_name2 TO new_name2;   -- rename multiple in one statement
+```
+
+- Renames one or more tables at once.
+- Equivalent to `ALTER TABLE old_name RENAME TO new_name` for a single table — `RENAME TABLE` is the dedicated command and supports multi-table renames.
+
+### 3.6 Growing our schema — applying constraints step by step
+
+**Step 1 — PRIMARY KEY:**
 ```sql
 ALTER TABLE departments ADD PRIMARY KEY (department_id);
 ALTER TABLE students ADD PRIMARY KEY (student_id);
 ```
-Enforces uniqueness + `NOT NULL` on that column, and only one PRIMARY KEY per table (though it can span multiple columns — a **composite key**, e.g. `PRIMARY KEY (student_id, course_id)` in a join table).
+- Forces uniqueness + `NOT NULL` on that column.
+- Only one PRIMARY KEY per table (can span multiple columns as a **composite key**).
 
-### 3.3 AUTO_INCREMENT
-
+**Step 2 — AUTO_INCREMENT:**
 ```sql
-ALTER TABLE students MODIFY student_id INT AUTO_INCREMENT;
 ALTER TABLE departments MODIFY department_id INT AUTO_INCREMENT;
+ALTER TABLE students MODIFY student_id INT AUTO_INCREMENT;
 ```
-`MODIFY` changes an existing column's definition in place. AUTO_INCREMENT only makes sense on a key column (usually the PK) — MySQL auto-fills the next integer whenever you omit that column in an INSERT.
+- MySQL fills the next integer automatically when the column is omitted from an INSERT.
+- Deleted IDs are **not reused** — the counter always moves forward.
 
-**Gotcha:** deleted values are **not** reused — if you delete row `id=5` and insert a new row, it does not become `id=5` again; the counter keeps moving forward. This is a common interview trick question ("will AUTO_INCREMENT reuse a deleted ID?" — no, by default).
-
-### 3.4 NOT NULL
-
+**Step 3 — NOT NULL:**
 ```sql
 ALTER TABLE students MODIFY name VARCHAR(50) NOT NULL;
 ```
-Forces every row to have a value. Only stops *future* bad inserts — existing NULLs must be cleaned up first, or the ALTER itself will fail.
+- Rejects any row that leaves this column blank going forward.
+- Existing NULL values must be cleaned up first, or this ALTER fails.
 
-### 3.5 UNIQUE
-
+**Step 4 — UNIQUE:**
 ```sql
 ALTER TABLE departments ADD CONSTRAINT unique_dept_name UNIQUE (department_name);
 ```
-Like PRIMARY KEY but: multiple UNIQUE columns allowed per table, and NULL is allowed (in fact, multiple NULLs are allowed, since NULL ≠ NULL).
+- Stops duplicate values.
+- Unlike PRIMARY KEY: multiple UNIQUE columns allowed per table, and NULL is allowed (even more than once, since `NULL ≠ NULL`).
 
-### 3.6 FOREIGN KEY
-
-```sql
-ALTER TABLE students
-  ADD CONSTRAINT fk_student_dept
-  FOREIGN KEY (department_id) REFERENCES departments(department_id);
-```
-Now `department_id` in `students` must already exist in `departments`, or the insert/update is rejected. This is **referential integrity**.
-
-**Optional cascade behavior** (define at creation or via ALTER):
+**Step 5 — FOREIGN KEY:**
 ```sql
 ALTER TABLE students
   ADD CONSTRAINT fk_student_dept
   FOREIGN KEY (department_id) REFERENCES departments(department_id)
-  ON DELETE CASCADE          -- deleting a department deletes its students too
-  ON UPDATE CASCADE;         -- updating a department_id updates it in students too
+  ON DELETE CASCADE
+  ON UPDATE CASCADE;
 ```
-Other options: `ON DELETE SET NULL` (orphaned students get `department_id = NULL` instead of being deleted), `ON DELETE RESTRICT` (default-like behavior — blocks the delete, which is what we saw with no cascade defined).
+- `department_id` in `students` must now already exist in `departments`.
+- `ON DELETE CASCADE` → deleting a department deletes its students too.
+- `ON DELETE SET NULL` → orphaned students get `department_id = NULL` instead.
+- `ON DELETE RESTRICT` (default-like behavior) → blocks the delete entirely.
 
-### 3.7 Schema written fresh, with everything applied
+### 3.7 Final schema, written fresh
 
 ```sql
 CREATE TABLE departments (
@@ -148,41 +223,36 @@ CREATE TABLE students (
 );
 ```
 
-### 3.8 Other DDL
+### 3.8 DDL gotchas
+- `TRUNCATE`/`DROP` on `departments` fails while `students` still references it, unless cascade is defined.
+- Shrinking a datatype with `MODIFY` (e.g. `VARCHAR(50)` → `VARCHAR(10)`) can silently truncate or error on existing data.
+- DDL auto-commits — running it mid-transaction commits everything before it, breaking any later `ROLLBACK`.
 
-```sql
-ALTER TABLE students ADD scholarship BOOLEAN DEFAULT FALSE;
-ALTER TABLE students DROP COLUMN scholarship;
-ALTER TABLE students CHANGE city hometown VARCHAR(80);  -- rename + retype in one step (MySQL-specific)
-CREATE INDEX idx_students_dept ON students(department_id);
-TRUNCATE TABLE students;      -- wipes rows, keeps structure, resets AUTO_INCREMENT
-DROP TABLE students;          -- removes table + data entirely
-RENAME TABLE students TO learners;
-```
-
-**Gotcha:** `TRUNCATE`/`DROP` on `departments` fails while `students` still references it via FK (unless cascade is set) — the parent can't be removed while children depend on it.
-
-### 3.9 Interview questions
-- PRIMARY KEY vs UNIQUE — differences?
-- Does AUTO_INCREMENT reuse deleted IDs?
+### 3.9 DDL interview questions
+- PRIMARY KEY vs UNIQUE — what's different?
+- Does AUTO_INCREMENT reuse a deleted ID?
+- What's the difference between `MODIFY` and `CHANGE`?
 - What do `ON DELETE CASCADE` / `SET NULL` / `RESTRICT` each do?
 - Why does DDL auto-commit in MySQL?
+- Difference between `TRUNCATE`, `DELETE`, and `DROP`?
 
 ---
 
-## 4. DML
+## 4. DML — Data Manipulation Language
+
+### 4.1 Full syntax
 
 ```sql
 INSERT INTO table_name (col1, col2, ...) VALUES (v1, v2, ...);
 INSERT INTO table_name (col1, col2) VALUES (v1,v2), (v3,v4);
-INSERT INTO table_name (col1, col2) SELECT colA, colB FROM other_table WHERE condition;
+INSERT INTO table_name (col1, col2) SELECT colA, colB FROM other_table [WHERE condition];
 
-UPDATE table_name SET col1 = v1 [, col2 = v2] [WHERE condition];
+UPDATE table_name SET col1 = v1 [, col2 = v2, ...] [WHERE condition];
 
 DELETE FROM table_name [WHERE condition];
 ```
 
-**Examples:**
+### 4.2 Examples
 ```sql
 INSERT INTO departments (department_name) VALUES ('Mechanical');
 
@@ -194,18 +264,20 @@ UPDATE students SET marks = marks + 5 WHERE department_id = 1;
 DELETE FROM students WHERE marks IS NULL;
 ```
 
-**Gotchas:**
-- No `WHERE` = every row affected. Always dry-run as a `SELECT` with the same condition first.
-- `DELETE` on a parent row (`departments`) with dependent rows (`students`) fails without `ON DELETE CASCADE`/`SET NULL`.
-- `INSERT ... SELECT` is still classified as DML — the write target decides the category, not the read source.
+### 4.3 Gotchas
+- No `WHERE` in UPDATE/DELETE = every row affected. Always dry-run as a `SELECT` with the same condition first.
+- Deleting a parent row (`departments`) with dependent rows (`students`) fails unless `ON DELETE CASCADE`/`SET NULL` is set.
+- `INSERT ... SELECT` is still DML — the write target decides the category, not the read source.
 
-**Interview questions:**
+### 4.4 Interview questions
 - What happens deleting a parent row with FK-linked children and no cascade rule?
-- Is DML auto-committed by default in MySQL? (Yes — `autocommit=1` is MySQL's default session setting, unless wrapped in `START TRANSACTION`.)
+- Is DML auto-committed by default in MySQL? *(Yes — `autocommit=1` is MySQL's default, unless wrapped in `START TRANSACTION`.)*
 
 ---
 
 ## 5. DQL — SELECT
+
+### 5.1 Full syntax
 
 ```sql
 SELECT [DISTINCT] column1, column2, ...
@@ -217,13 +289,16 @@ FROM table_name
 [LIMIT count [OFFSET skip]];
 ```
 
-**Logical execution order** (not the order you type it):
+### 5.2 Logical execution order (not the order you type it)
 ```
 FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT
 ```
-This is why a `SELECT`-defined alias works in `ORDER BY` but not in `WHERE` (WHERE runs before SELECT logically).
+- This is why a `SELECT`-defined alias works in `ORDER BY` but not `WHERE` — WHERE runs before SELECT logically.
 
+### 5.3 Examples
 ```sql
+SELECT * FROM students;
+SELECT name, marks FROM students;
 SELECT name, marks, marks * 0.01 AS marks_fraction FROM students;
 ```
 
@@ -231,10 +306,12 @@ SELECT name, marks, marks * 0.01 AS marks_fraction FROM students;
 
 ## 6. WHERE
 
+### 6.1 Syntax
 ```sql
 SELECT columns FROM table_name WHERE condition;
 ```
 
+### 6.2 Examples
 ```sql
 SELECT * FROM students WHERE department_id = 1 AND marks > 85;
 SELECT * FROM students WHERE city = 'Delhi' OR city = 'Mumbai';
@@ -242,80 +319,103 @@ SELECT * FROM students WHERE marks IS NULL;
 SELECT name FROM students WHERE marks > (SELECT AVG(marks) FROM students);
 ```
 
-**Gotchas:**
+### 6.3 Gotchas
 - `= NULL` never matches — use `IS NULL` / `IS NOT NULL`.
-- No aggregates allowed in WHERE (`HAVING` handles that, post-GROUP BY).
+- No aggregate functions allowed in WHERE — that's what `HAVING` is for, evaluated after `GROUP BY`.
 - `AND` binds tighter than `OR` — use parentheses when mixing them.
 
 ---
 
 ## 7. DISTINCT
 
+### 7.1 Syntax
 ```sql
-SELECT DISTINCT column1, column2 FROM table_name;
+SELECT DISTINCT column1 [, column2, ...] FROM table_name;
 ```
-Applies to the whole selected row combination, not per-column independently. `COUNT(DISTINCT col)` ignores NULL; plain `SELECT DISTINCT col` shows NULL once, as its own value.
 
+### 7.2 Examples
 ```sql
 SELECT DISTINCT city FROM students;
 SELECT COUNT(DISTINCT city) AS unique_cities FROM students;
 ```
 
+### 7.3 Points to remember
+- Applies to the whole selected row combination, not per-column independently.
+- `COUNT(DISTINCT col)` ignores NULL.
+- Plain `SELECT DISTINCT col` shows NULL once, as its own value.
+
 ---
 
 ## 8. ORDER BY
 
+### 8.1 Syntax
 ```sql
-SELECT columns FROM table_name ORDER BY column1 [ASC|DESC], column2 [ASC|DESC];
+SELECT columns FROM table_name ORDER BY column1 [ASC|DESC] [, column2 [ASC|DESC], ...];
 ```
-NULL sorts as the smallest value — appears first in `ASC`, last in `DESC`.
 
+### 8.2 Examples
 ```sql
 SELECT name, department_id, marks FROM students
 ORDER BY department_id ASC, marks DESC;
 ```
 
+### 8.3 Points to remember
+- Default sort direction is `ASC`.
+- NULL sorts as the smallest value — appears first in `ASC`, last in `DESC`.
+
 ---
 
 ## 9. LIMIT
 
+### 9.1 Syntax
 ```sql
 SELECT columns FROM table_name [ORDER BY column] LIMIT count [OFFSET skip];
 ```
 
+### 9.2 Examples
 ```sql
 SELECT name, marks FROM students ORDER BY marks DESC LIMIT 3;
 SELECT DISTINCT marks FROM students ORDER BY marks DESC LIMIT 1 OFFSET 1;  -- 2nd highest
 ```
 
-**Gotcha:** `LIMIT` without `ORDER BY` gives no guarantee about *which* rows you get. Large `OFFSET` values are slow (MySQL still scans and discards skipped rows) — real pagination at scale uses keyset/cursor pagination instead.
+### 9.3 Points to remember
+- `LIMIT` without `ORDER BY` gives no guarantee about which rows come back.
+- Large `OFFSET` values are slow (MySQL still scans and discards skipped rows) — real pagination at scale uses keyset/cursor pagination instead.
 
 ---
 
 ## 10. Aliases
 
+### 10.1 Syntax
 ```sql
 SELECT column_name AS alias_name FROM table_name;
 SELECT t.column_name FROM table_name AS t;
 ```
-`AS` is optional in MySQL for both, but writing it is clearer. Mandatory for self-joins and for naming a subquery used in `FROM`.
 
+### 10.2 Examples
 ```sql
 SELECT name AS student_name, (marks/100)*4 AS gpa_scale FROM students;
+
 SELECT a.name AS student1, b.name AS student2
 FROM students a JOIN students b ON a.city = b.city AND a.student_id <> b.student_id;
 ```
+
+### 10.3 Points to remember
+- `AS` is optional in MySQL for both column and table aliases, but writing it is clearer.
+- Mandatory for self-joins and for naming a subquery used in `FROM`.
 
 ---
 
 ## 🧠 Quick Revision
 
-- Schema built up: no constraints → PRIMARY KEY → AUTO_INCREMENT → NOT NULL → UNIQUE → FOREIGN KEY (with optional CASCADE/SET NULL/RESTRICT).
-- DDL = structure (auto-commits). DML = data (rollback-able on InnoDB). DQL = SELECT.
-- Execution order: FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT.
+- Schema built up: no constraints → PRIMARY KEY → AUTO_INCREMENT → NOT NULL → UNIQUE → FOREIGN KEY (+ optional CASCADE/SET NULL/RESTRICT).
+- DDL = structure (auto-commits): CREATE, ALTER (ADD/MODIFY/CHANGE/DROP), DROP, TRUNCATE, RENAME.
+- DML = data (rollback-able on InnoDB): INSERT, UPDATE, DELETE.
+- DQL = SELECT; execution order: FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT.
 - `IS NULL` not `= NULL`; `HAVING` not `WHERE` for aggregates; `AND` binds tighter than `OR`.
 - AUTO_INCREMENT never reuses deleted IDs.
 - Deep `OFFSET` pagination is a real performance concern.
+- DCL and TCL are covered in File 10, once transactions are introduced.
 
 ---
 
