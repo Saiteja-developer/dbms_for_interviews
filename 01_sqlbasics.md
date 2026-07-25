@@ -236,6 +236,208 @@ CREATE TABLE students (
 - Why does DDL auto-commit in MySQL?
 - Difference between `TRUNCATE`, `DELETE`, and `DROP`?
 
+# MySQL Interview Questions and Answers
+
+## 1. PRIMARY KEY vs UNIQUE — What's the difference?
+
+**Answer:**
+
+| PRIMARY KEY | UNIQUE |
+|-------------|--------|
+| Uniquely identifies each row in a table. | Ensures all values in a column are unique. |
+| Cannot contain `NULL` values. | Can contain `NULL` values (MySQL allows multiple `NULL`s). |
+| Only **one** PRIMARY KEY is allowed per table. | A table can have **multiple** UNIQUE constraints. |
+
+**Example:**
+
+```sql
+CREATE TABLE students (
+    id INT PRIMARY KEY,
+    email VARCHAR(100) UNIQUE
+);
+```
+
+---
+
+## 2. Does AUTO_INCREMENT reuse a deleted ID?
+
+**Answer:**
+
+**No.** Deleting a row does **not** make MySQL reuse its `AUTO_INCREMENT` value.
+
+Example:
+
+```sql
+INSERT INTO students VALUES (1, 'Alice');
+INSERT INTO students VALUES (2, 'Bob');
+
+DELETE FROM students WHERE id = 2;
+
+INSERT INTO students (name) VALUES ('Charlie');
+```
+
+The new row gets:
+
+```text
+id = 3
+```
+
+**Note:** `AUTO_INCREMENT` may reset after `TRUNCATE` or if explicitly altered.
+
+---
+
+## 3. What's the difference between MODIFY and CHANGE?
+
+**Answer:**
+
+| MODIFY | CHANGE |
+|---------|--------|
+| Changes a column's data type or attributes. | Renames a column and/or changes its definition. |
+| Column name stays the same. | Requires both old and new column names. |
+
+### MODIFY Example
+
+```sql
+ALTER TABLE students
+MODIFY age INT NOT NULL;
+```
+
+### CHANGE Example
+
+```sql
+ALTER TABLE students
+CHANGE age student_age INT NOT NULL;
+```
+
+---
+
+## 4. What do ON DELETE CASCADE / SET NULL / RESTRICT do?
+
+These options define what happens to child rows when a parent row is deleted.
+
+### ON DELETE CASCADE
+
+Deletes matching child rows automatically.
+
+```sql
+FOREIGN KEY (department_id)
+REFERENCES departments(id)
+ON DELETE CASCADE;
+```
+
+### ON DELETE SET NULL
+
+Sets the foreign key in child rows to `NULL`.
+
+```sql
+FOREIGN KEY (department_id)
+REFERENCES departments(id)
+ON DELETE SET NULL;
+```
+
+> The foreign key column must allow `NULL`.
+
+### ON DELETE RESTRICT
+
+Prevents deletion of the parent row if matching child rows exist.
+
+```sql
+FOREIGN KEY (department_id)
+REFERENCES departments(id)
+ON DELETE RESTRICT;
+```
+
+---
+
+## 5. Why does DDL auto-commit in MySQL?
+
+**Answer:**
+
+DDL (Data Definition Language) statements modify the database structure (schema).
+
+Examples include:
+
+- `CREATE`
+- `ALTER`
+- `DROP`
+- `TRUNCATE`
+
+MySQL automatically commits the current transaction before and after executing these statements.
+
+Because of this, DDL statements generally **cannot be rolled back**.
+
+Example:
+
+```sql
+ALTER TABLE students ADD phone VARCHAR(15);
+```
+
+This change is committed automatically.
+
+---
+
+## 6. Difference between TRUNCATE, DELETE, and DROP?
+
+| Feature | DELETE | TRUNCATE | DROP |
+|---------|--------|----------|------|
+| Removes data | Yes | Yes (all rows) | Yes |
+| Removes table structure | No | No | Yes |
+| WHERE clause allowed | Yes | No | No |
+| Resets AUTO_INCREMENT | No | Yes | N/A |
+| Faster | No | Yes | Yes |
+| Can rollback* | Usually Yes | No | No |
+
+> *With transactional storage engines like InnoDB and before the transaction is committed.
+
+### DELETE Example
+
+```sql
+DELETE FROM students
+WHERE marks < 40;
+```
+
+Deletes only matching rows.
+
+---
+
+### TRUNCATE Example
+
+```sql
+TRUNCATE TABLE students;
+```
+
+Deletes **all rows**, resets `AUTO_INCREMENT`, and keeps the table structure.
+
+---
+
+### DROP Example
+
+```sql
+DROP TABLE students;
+```
+
+Deletes the entire table, including:
+
+- Data
+- Structure
+- Indexes
+- Constraints
+
+---
+
+# Quick Revision
+
+- **PRIMARY KEY** → Unique identifier, no `NULL`, one per table.
+- **UNIQUE** → Prevents duplicates, allows `NULL`, multiple allowed.
+- **AUTO_INCREMENT** → Does not reuse deleted IDs.
+- **MODIFY** → Changes column definition.
+- **CHANGE** → Renames and/or changes column definition.
+- **CASCADE** → Deletes child rows automatically.
+- **SET NULL** → Sets child foreign key to `NULL`.
+- **RESTRICT** → Prevents parent deletion if child rows exist.
+- **DELETE** → Removes selected rows.
+- **TRUNCATE** → Removes all rows and resets `AUTO_INCREMENT`.
+- **DROP** → Deletes the entire table.
 ---
 
 ## 4. DML — Data Manipulation Language
