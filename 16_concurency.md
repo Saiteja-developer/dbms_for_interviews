@@ -221,3 +221,31 @@ UPDATE students SET marks = marks + 1 WHERE student_id = 1;   -- wants to lock r
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — InnoDB Locking and Transaction Model — https://dev.mysql.com/doc/refman/8.0/en/innodb-locking-transaction-model.html
 - GeeksforGeeks — Concurrency Control in DBMS — https://www.geeksforgeeks.org/concurrency-control-in-dbms/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: What are the two phases of 2PL, and what's allowed in each?**
+A: Growing phase — locks can only be acquired, not released. Shrinking phase — locks can only be released, not acquired.
+
+**Q: What is MySQL/InnoDB's default isolation level?**
+A: Repeatable Read — notably stricter than many other RDBMSs, which default to Read Committed.
+
+**Q: Why would you ever choose a looser isolation level despite the risk of anomalies?**
+A: Higher concurrency/throughput for workloads where the specific anomaly risk is acceptable or already handled another way in the application.
+
+**Q: How does InnoDB's Repeatable Read mostly avoid phantom reads despite the SQL standard not strictly requiring it at that level?**
+A: Next-key locking — a combination of row locks and gap locks that prevents new rows from being inserted into a range another transaction has already read.
+
+**Q: What is a deadlock, and how does InnoDB resolve one automatically?**
+A: A circular wait where two transactions each hold a lock the other needs. InnoDB detects it via a wait-for graph and automatically rolls back the transaction that's done the least work (cheapest to undo) as the "victim."
+
+**Q: Name a concrete application-level technique to prevent deadlocks.**
+A: Always acquire locks / access rows in the same consistent order across all transactions — this alone eliminates the circular-wait pattern.
+
+**Q: Is a deadlock the same as a transaction just running slowly?**
+A: No — a deadlock is a permanent circular wait that will never resolve on its own without intervention; a slow transaction will eventually finish naturally.
+
+**Q: InnoDB vs MyISAM locking granularity?**
+A: InnoDB locks at the row level, letting other transactions freely work on unrelated rows. MyISAM locks at the table level, blocking all other writes to the entire table.
