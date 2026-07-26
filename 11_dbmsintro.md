@@ -130,3 +130,34 @@
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — https://dev.mysql.com/doc/refman/8.0/en/
 - GeeksforGeeks — Introduction to DBMS — https://www.geeksforgeeks.org/introduction-of-dbms-database-management-system-set-1/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: Why not just store data in flat files/Excel sheets?**
+A: Flat files cause data redundancy, no enforced consistency, no concurrent access control, no crash recovery, and no built-in security — a DBMS solves all of these centrally.
+
+**Q: Name the main problems a DBMS solves over raw file storage.**
+A: Data redundancy, lack of consistency enforcement, no concurrent access control, no crash recovery, no security/access control, and difficulty querying flexibly.
+
+**Q: Is every DBMS an RDBMS? Explain with an example.**
+A: No — a simple flat-file DBMS or certain NoSQL systems (e.g. document/key-value stores) don't enforce the tabular structure and key-based relationships that specifically define an RDBMS.
+
+**Q: Name the three levels of DBMS architecture and what each represents.**
+A: External (view level) — what different users actually see. Conceptual (logical level) — the overall table/relationship structure. Internal (physical level) — how data is actually stored on disk.
+
+**Q: What is the difference between logical and physical data independence?**
+A: Logical — changes at the conceptual level (e.g. adding a column) don't break the external level (views/app queries). Physical — changes at the internal level (e.g. adding an index, moving storage) don't require touching the conceptual schema at all.
+
+**Q: Give a real MySQL example of the External level.**
+A: A VIEW — it presents a specific, user-facing shape of the data without exposing the full underlying tables.
+
+**Q: If a DBA adds an index to speed up a query, which level of the architecture changes?**
+A: Only the internal/physical level — this is physical data independence in action; no application SQL needs to change.
+
+**Q: Differentiate between schema and instance with an example.**
+A: The `CREATE TABLE students (...)` definition is the schema (structure, relatively fixed); the actual rows currently sitting in that table right now are the instance (data, constantly changing).
+
+**Q: Which type of data independence is generally considered "easier" to achieve, and why?**
+A: Physical — it doesn't require touching the logical/conceptual schema seen by applications. Logical independence is harder, since changes to table structure can more easily ripple into views and application logic.
