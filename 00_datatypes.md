@@ -197,3 +197,19 @@ Notice `age` changed from `INT` (used loosely in earlier files) to `TINYINT UNSI
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — Data Types — https://dev.mysql.com/doc/refman/8.0/en/data-types.html
 - GeeksforGeeks MySQL Data Types — https://www.geeksforgeeks.org/mysql-data-types/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: Why not use FLOAT for currency?**
+A: FLOAT/DOUBLE store approximate binary floating-point values, so rounding errors can creep in (e.g. 0.1 + 0.2 ≠ 0.3 exactly). DECIMAL stores the exact value digit-for-digit, which is required for money and marks.
+
+**Q: When would you use CHAR over VARCHAR?**
+A: Only when every value truly is the same fixed length — e.g. a 2-letter state code or a fixed-length hash. For normal variable-length text (names, cities), VARCHAR is the default choice since CHAR wastes space padding shorter values.
+
+**Q: Why use TINYINT for age instead of INT?**
+A: Age realistically never exceeds 255, so a 1-byte TINYINT (optionally UNSIGNED to rule out negative ages) is sufficient and saves storage compared to a 4-byte INT — meaningful savings across millions of rows.
+
+**Q: DATETIME vs TIMESTAMP — what's the difference?**
+A: TIMESTAMP is stored internally in UTC and converted to the session's timezone on read, capped at the year 2038, and takes 4 bytes. DATETIME stores exactly what was inserted with no timezone conversion, has no such range limit, and takes 8 bytes.
