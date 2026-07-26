@@ -45,22 +45,28 @@ SELECT ... FROM cte_name;
 
 ### 1.2 Examples
 
+**1. Basic CTE — simplify a query that would otherwise need a derived table:**
 ```sql
--- 1. Basic CTE — simplify a query that would otherwise need a derived table
 WITH dept_avg AS (
     SELECT department_id, AVG(marks) AS avg_marks FROM students GROUP BY department_id
 )
 SELECT * FROM dept_avg WHERE avg_marks > 80;
+```
+**Output:** `department_id = 1, avg_marks = 91.75` *(dept 2's 69.10 doesn't clear 80)*
 
--- 2. CTE joined back to the original table
+**2. CTE joined back to the original table:**
+```sql
 WITH dept_avg AS (
     SELECT department_id, AVG(marks) AS avg_marks FROM students GROUP BY department_id
 )
 SELECT s.name, s.marks, d.avg_marks
 FROM students s
 JOIN dept_avg d ON s.department_id = d.department_id;
+```
+**Output:** every dept-1 student (Aditi, Veeraj, Sneha, Meera) paired with `avg_marks = 91.75`; every dept-2 student (Rahul, Kiran) paired with `avg_marks = 69.10`.
 
--- 3. Multiple CTEs in one query, defined together
+**3. Multiple CTEs in one query, defined together:**
+```sql
 WITH dept_avg AS (
     SELECT department_id, AVG(marks) AS avg_marks FROM students GROUP BY department_id
 ),
@@ -70,8 +76,15 @@ dept_count AS (
 SELECT a.department_id, a.avg_marks, c.student_count
 FROM dept_avg a
 JOIN dept_count c ON a.department_id = c.department_id;
+```
+**Output:**
+| department_id | avg_marks | student_count |
+|------------------|-----------|-------------------|
+| 1 | 91.75 | 4 |
+| 2 | 69.10 | 2 |
 
--- 4. A CTE referencing another CTE defined earlier in the same WITH block
+**4. A CTE referencing another CTE defined earlier in the same WITH block:**
+```sql
 WITH dept_avg AS (
     SELECT department_id, AVG(marks) AS avg_marks FROM students GROUP BY department_id
 ),
@@ -79,8 +92,11 @@ above_college_avg AS (
     SELECT * FROM dept_avg WHERE avg_marks > (SELECT AVG(marks) FROM students)
 )
 SELECT * FROM above_college_avg;
+```
+**Output:** `department_id = 1, avg_marks = 91.75` — dept 1 clears the college-wide average of 82.69; dept 2 doesn't.
 
--- 5. CTE built from a JOIN, then filtered in the outer query
+**5. CTE built from a JOIN, then filtered in the outer query:**
+```sql
 WITH enrollment_details AS (
     SELECT s.name, c.course_name, e.grade
     FROM students s
@@ -88,8 +104,17 @@ WITH enrollment_details AS (
     JOIN courses c ON e.course_id = c.course_id
 )
 SELECT * FROM enrollment_details WHERE grade IN ('A', 'A+');
+```
+**Output:**
+| name | course_name | grade |
+|------|--------------|-------|
+| Aditi | Data Structures | A |
+| Aditi | DBMS | A+ |
+| Veeraj | DBMS | A |
+*(Rahul's B and Sneha's B+ are filtered out by the outer WHERE.)*
 
--- 6. CTE used purely for readability — breaking a long query into named steps
+**6. CTE used purely for readability — breaking a long query into named steps:**
+```sql
 WITH high_scorers AS (
     SELECT student_id, name, marks FROM students WHERE marks > 85
 )
@@ -97,20 +122,33 @@ SELECT h.name, e.course_name
 FROM high_scorers h
 JOIN enrollments e ON h.student_id = e.student_id;
 -- would be much harder to read as one big nested subquery
+```
+**Output:**
+| name | course_name |
+|------|--------------|
+| Aditi | Data Structures |
+| Aditi | DBMS |
+| Veeraj | DBMS |
+*(High scorers are Aditi 91.50, Veeraj 88.00, Sneha 95.75 — but Sneha has no enrollment record, so the JOIN drops her from this particular output; she'd still show up if this were a LEFT JOIN instead.)*
 
--- 7. CTE that pre-computes a rank-like column (preview of the Window Functions file)
+**7. CTE that pre-computes a rank-like column (preview of the Window Functions file):**
+```sql
 WITH ranked AS (
     SELECT name, marks, RANK() OVER (ORDER BY marks DESC) AS rnk FROM students WHERE marks IS NOT NULL
 )
 SELECT * FROM ranked WHERE rnk <= 3;
+```
+**Output:** Sneha (95.75, rank 1), Aditi (91.50, rank 2), Veeraj (88.00, rank 3)
 
--- 8. CTE used inside an UPDATE (via a subquery-style join) — bump marks for underperforming departments
+**8. CTE used inside an UPDATE — bump marks for underperforming departments:**
+```sql
 WITH low_dept AS (
     SELECT department_id FROM students GROUP BY department_id HAVING AVG(marks) < 75
 )
 UPDATE students SET marks = marks + 5
 WHERE department_id IN (SELECT department_id FROM low_dept);
 ```
+**Output:** `2 rows affected` — dept 2 (average 69.10) is the only department under 75, so Rahul and Kiran each get +5: Rahul becomes 83.20, Kiran becomes 65.00. Dept 1's 91.75 average means it's untouched.
 
 ### 1.3 CTE vs Derived Table vs View
 | | CTE | Derived table (subquery in FROM) | View |
@@ -196,7 +234,15 @@ WITH RECURSIVE prereq_chain AS (
     JOIN prereq_chain pc ON c.course_id = pc.prerequisite_id
 )
 SELECT * FROM prereq_chain ORDER BY root_course, level;
+```
+**Output:** 9 rows total —
+- root_course 1 (Data Structures): just itself, level 1 (no prerequisite).
+- root_course 2 (Digital Electronics): just itself, level 1.
+- root_course 3 (DBMS): DBMS at level 1, Data Structures at level 2.
+- root_course 4 (Robotics): Robotics at level 1, Digital Electronics at level 2.
+- root_course 5 (Advanced Databases): itself at level 1, DBMS at level 2, Data Structures at level 3.
 
+```sql
 -- 4. Count how many levels deep each course's prerequisite chain goes
 WITH RECURSIVE depth_calc AS (
     SELECT course_id, course_name, prerequisite_id, 1 AS depth
@@ -209,7 +255,18 @@ WITH RECURSIVE depth_calc AS (
     JOIN depth_calc d ON c.prerequisite_id = d.course_id
 )
 SELECT course_id, MAX(depth) AS chain_depth FROM depth_calc GROUP BY course_id;
+```
+**Output:**
+| course_id | chain_depth |
+|-----------|-----------------|
+| 1 | 1 |
+| 2 | 1 |
+| 3 | 2 |
+| 4 | 2 |
+| 5 | 3 |
+*(course 5, Advanced Databases, correctly comes out as the deepest at 3 — matching the Advanced Databases → DBMS → Data Structures chain we traced in Example 2. Note this query walks the relationship in the opposite direction from Example 3 — starting from each course and following what depends on it, rather than what it depends on.)*
 
+```sql
 -- 5. Generate a sequence of dates (a very common real-world recursive CTE use — a "date spine")
 WITH RECURSIVE date_range AS (
     SELECT DATE('2023-06-01') AS d
@@ -217,8 +274,10 @@ WITH RECURSIVE date_range AS (
     SELECT d + INTERVAL 1 DAY FROM date_range WHERE d < '2023-06-10'
 )
 SELECT * FROM date_range;
--- Output: 2023-06-01, 2023-06-02, ... 2023-06-10 (10 rows)
+```
+**Output:** 2023-06-01, 2023-06-02, 2023-06-03, ... through 2023-06-10 (10 rows total).
 
+```sql
 -- 6. Running total using a recursive CTE over a small row set (illustrative — window functions do this better, see File 07)
 WITH RECURSIVE running AS (
     SELECT student_id, marks, marks AS running_total, 1 AS rn
@@ -232,7 +291,17 @@ WITH RECURSIVE running AS (
     WHERE s.student_id <= 4
 )
 SELECT * FROM running;
+```
+**Output:**
+| student_id | marks | running_total | rn |
+|---------------|-------|-------------------|----|
+| 1 | 91.50 | 91.50 | 1 |
+| 2 | 78.20 | 169.70 | 2 |
+| 3 | 88.00 | 257.70 | 3 |
+| 4 | 95.75 | 353.45 | 4 |
+*(A working proof-of-concept, but File 07's `SUM(marks) OVER (ORDER BY student_id)` produces the identical running total in one line, without hand-rolling the recursion — that's the "window functions do this better" point being made here.)*
 
+```sql
 -- 7. Building a multiplication table (classic recursive CTE practice pattern)
 WITH RECURSIVE mult_table AS (
     SELECT 1 AS n, 5 AS multiplier, 5 AS result
@@ -240,7 +309,10 @@ WITH RECURSIVE mult_table AS (
     SELECT n + 1, multiplier, (n + 1) * multiplier FROM mult_table WHERE n < 10
 )
 SELECT * FROM mult_table;
+```
+**Output:** 10 rows — the 5-times table from 5×1=5 up to 5×10=50 (5, 10, 15, 20, 25, 30, 35, 40, 45, 50).
 
+```sql
 -- 8. Guarding against infinite recursion with an explicit level cap (best practice for real code)
 WITH RECURSIVE prereq_chain AS (
     SELECT course_id, course_name, prerequisite_id, 1 AS level
@@ -255,6 +327,7 @@ WITH RECURSIVE prereq_chain AS (
 )
 SELECT * FROM prereq_chain;
 ```
+**Output:** identical to Example 2's 3-row result (Advanced Databases → DBMS → Data Structures) — the `level < 10` cap never actually triggers here since the real chain is only 3 levels deep. Its value is purely defensive: if the data ever had a circular reference (course A requiring B requiring A), this cap is what stops the query from erroring out at MySQL's much-larger `cte_max_recursion_depth` limit instead.
 
 ### 2.3 Points to remember
 - The anchor and recursive parts must produce the **same number and type of columns**.
