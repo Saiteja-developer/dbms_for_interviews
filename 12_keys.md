@@ -212,3 +212,28 @@ ALTER TABLE students
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — https://dev.mysql.com/doc/refman/8.0/en/
 - GeeksforGeeks — Keys in DBMS — https://www.geeksforgeeks.org/types-of-keys-in-relational-model-candidate-super-primary-alternate-and-foreign/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: Can a table have more than one PRIMARY KEY?**
+A: No — only one, though it can be composite (span multiple columns together).
+
+**Q: Why does InnoDB care about your choice of primary key beyond just uniqueness?**
+A: Because InnoDB physically clusters table data around the primary key — an auto-incrementing integer PK generally performs better for inserts than a large/random value like a UUID.
+
+**Q: What SQL constraint is used to implement an alternate key in MySQL?**
+A: `UNIQUE` — MySQL has no separate "ALTERNATE KEY" syntax.
+
+**Q: When would you use a composite key instead of a surrogate key for a junction table like `enrollments`?**
+A: A composite key enforces a rule like "no duplicate enrollment" directly through the key itself. A surrogate key is simpler for other tables to reference with one FK column, and typically clusters/performs better with AUTO_INCREMENT in InnoDB.
+
+**Q: Can a foreign key column contain NULL values?**
+A: Yes — unlike a primary key, which cannot.
+
+**Q: Does a foreign key have to reference a primary key specifically?**
+A: No — it can reference any column that has a UNIQUE constraint.
+
+**Q: Why do most real schemas use a surrogate key instead of a natural key, even when the natural key is unique?**
+A: Stability — natural values (like email) can change or contain data-entry errors; changing a primary key's value cascades painfully through every foreign key referencing it, while a surrogate key never needs to change.
