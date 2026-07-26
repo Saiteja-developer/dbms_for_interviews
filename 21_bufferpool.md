@@ -83,3 +83,22 @@ SELECT * FROM information_schema.INNODB_BUFFER_POOL_STATS;
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — InnoDB Buffer Pool — https://dev.mysql.com/doc/refman/8.0/en/innodb-buffer-pool.html
 - GeeksforGeeks — MySQL Buffer Pool — https://www.geeksforgeeks.org/mysql-innodb-buffer-pool/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: What is the buffer pool, and why does it exist?**
+A: InnoDB's in-memory cache of disk pages — it exists to avoid slow disk I/O for data that's already been read recently.
+
+**Q: Why doesn't InnoDB use a plain LRU eviction policy for its buffer pool?**
+A: A single large sequential scan (e.g. a reporting query) would flood the cache with one-time-use pages and evict genuinely hot, frequently-used data. The young/old sublist split protects against this by only promoting a page to "young" if it's accessed again after a delay.
+
+**Q: What problem does InnoDB's young/old sublist LRU variant solve specifically?**
+A: Prevents a single large scan from evicting genuinely hot cached data that other queries actually depend on.
+
+**Q: What is a dirty page?**
+A: A page that's been modified in memory but not yet flushed/written back to the actual data files on disk.
+
+**Q: Why does a database server often feel slower immediately after a restart?**
+A: Cold buffer pool — no pages are cached yet, so early queries hit disk more until frequently-used data gets loaded back into memory.
