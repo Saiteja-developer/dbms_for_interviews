@@ -340,3 +340,43 @@ ORDER BY avg_marks DESC;
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — Aggregate Functions — https://dev.mysql.com/doc/refman/8.0/en/aggregate-functions.html
 - GeeksforGeeks SQL Aggregate Functions — https://www.geeksforgeeks.org/sql-aggregate-functions/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: Difference between `COUNT(*)` and `COUNT(column_name)`?**
+A: `COUNT(*)` counts every row, NULLs included. `COUNT(column_name)` only counts rows where that column is non-NULL.
+
+**Q: Does `COUNT(DISTINCT column)` count NULL as a distinct value?**
+A: No — NULLs are excluded entirely from a `COUNT(DISTINCT ...)`.
+
+**Q: What does `SUM()` return when there are no matching rows?**
+A: `NULL`, not `0`.
+
+**Q: How would you make SUM return 0 instead of NULL when there's no data?**
+A: Wrap it: `COALESCE(SUM(col), 0)`.
+
+**Q: Does AVG divide by the total row count or only the non-NULL row count?**
+A: Only the non-NULL row count — both the sum and the divisor exclude NULLs.
+
+**Q: How would you compute an average that treats NULL as 0 instead of ignoring it?**
+A: `AVG(COALESCE(marks, 0))` — converts NULLs to 0 before averaging, changing both the sum and the effective divisor.
+
+**Q: Can MIN/MAX be used on VARCHAR or DATE columns?**
+A: Yes — MIN/MAX work on any comparable type: alphabetical order for strings, chronological order for dates, not just numeric columns.
+
+**Q: How would you get the full row containing the maximum value, not just the value?**
+A: `ORDER BY column DESC LIMIT 1` for a single overall max, or a window function (`RANK()`/`ROW_NUMBER()` partitioned by group) for a "max per group" case.
+
+**Q: What is `ONLY_FULL_GROUP_BY` and why does it matter?**
+A: A MySQL `sql_mode` (the default since 5.7) that requires every non-aggregated column in the SELECT list to also appear in GROUP BY — it prevents ambiguous results where MySQL would otherwise have to arbitrarily pick a value for an ungrouped column.
+
+**Q: Does GROUP BY drop rows with NULL in the grouping column, or group them together?**
+A: It groups them together — NULL forms its own distinct group rather than being dropped.
+
+**Q: Why can't WHERE use `COUNT(*) > 5` but HAVING can?**
+A: WHERE runs before GROUP BY/aggregation in logical execution order, so aggregate results don't exist yet at that stage. HAVING runs after GROUP BY, once aggregates have been computed.
+
+**Q: Write a query: departments with more than 2 students AND average marks above 80.**
+A: `SELECT department_id, COUNT(*), AVG(marks) FROM students GROUP BY department_id HAVING COUNT(*) > 2 AND AVG(marks) > 80;`
