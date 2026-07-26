@@ -284,3 +284,28 @@ SELECT * FROM prereq_chain;
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — WITH (Common Table Expressions) — https://dev.mysql.com/doc/refman/8.0/en/with.html
 - GeeksforGeeks SQL CTE — https://www.geeksforgeeks.org/cte-in-sql/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: What's the main readability advantage of a CTE over a nested subquery?**
+A: A CTE is named upfront and read top-to-bottom, like a sequence of labeled steps — a deeply nested subquery has to be read inside-out, which gets hard to trace as complexity grows.
+
+**Q: Can a CTE be reused across multiple separate queries?**
+A: No — it only lives for the single statement it's attached to, unlike a VIEW, which is a permanent, reusable schema object.
+
+**Q: Can one CTE reference another CTE defined earlier in the same `WITH` block?**
+A: Yes.
+
+**Q: What are the two parts of a recursive CTE, and what does each do?**
+A: The anchor member seeds the initial result (runs once); the recursive member references the CTE itself and re-runs repeatedly, using the previous iteration's output as input, until it returns zero new rows.
+
+**Q: Why is `UNION ALL` typically used instead of `UNION` in a recursive CTE?**
+A: A well-formed hierarchy naturally shouldn't produce duplicate rows during recursion, so `UNION ALL` avoids the unnecessary de-duplication overhead that plain `UNION` would add.
+
+**Q: What happens if the recursive part never produces a stopping condition (circular data)?**
+A: It keeps recursing until MySQL's `cte_max_recursion_depth` safety limit (default 1000) is hit, at which point it errors out rather than looping forever.
+
+**Q: Give a real-world use case for a recursive CTE.**
+A: Org charts/manager hierarchies, course prerequisite chains, bill-of-materials (parts within parts), or generating a sequence of numbers/dates.
