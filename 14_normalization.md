@@ -211,3 +211,22 @@ departments(department_id, department_name, hod_name)
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — https://dev.mysql.com/doc/refman/8.0/en/
 - GeeksforGeeks — Normal Forms in DBMS — https://www.geeksforgeeks.org/normal-forms-in-dbms/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: Why can't a VARCHAR column storing `'Math,Science,English'` be considered 1NF-compliant?**
+A: Because it holds multiple logical values in one cell. 1NF requires atomicity — each value should be independently query-able/indexable, not embedded inside a delimited string.
+
+**Q: 2NF violations are only possible under what condition?**
+A: Only when the primary key is composite — a single-column primary key can't have a "partial" dependency, since there's no smaller part of the key to depend on.
+
+**Q: What's the practical real-world symptom of a 3NF violation?**
+A: Data duplication leading to update anomalies — the same fact (like a department's HOD name) appearing in many rows and requiring many updates if it ever changes.
+
+**Q: Give a scenario where a table satisfies 3NF but not BCNF.**
+A: A table with overlapping composite candidate keys — e.g. a teacher/course table where `teacher_id → teacher_name` holds, but `teacher_id` alone isn't a super key of that table (the real key is `course_id + teacher_id` together).
+
+**Q: When would you intentionally denormalize a schema, and what's the tradeoff?**
+A: Read-heavy reporting/analytics workloads, trading update complexity/redundancy for faster reads — generally not appropriate for transactional tables with frequent writes, where consistency matters more.
