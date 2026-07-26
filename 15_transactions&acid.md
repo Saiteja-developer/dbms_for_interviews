@@ -163,3 +163,25 @@ COMMIT;
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — InnoDB and ACID — https://dev.mysql.com/doc/refman/8.0/en/mysql-acid.html
 - GeeksforGeeks — ACID Properties in DBMS — https://www.geeksforgeeks.org/acid-properties-in-dbms/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: Explain ACID with a real-world example.**
+A: Atomicity — a marks transfer between two students either both updates happen or neither does. Consistency — a FOREIGN KEY blocks a transaction that would leave a student pointing to a nonexistent department. Isolation — one teacher's uncommitted grade update shouldn't be visible to another teacher reading at the same time. Durability — once a grade update commits, it survives even a crash immediately afterward.
+
+**Q: Which ACID property is responsible for preventing a transaction from seeing another transaction's uncommitted changes?**
+A: Isolation.
+
+**Q: Which ACID property relies on the undo log, and which relies on the redo log?**
+A: Atomicity relies on the undo log (to roll back); Durability relies on the redo log (to replay committed-but-unflushed changes after a crash).
+
+**Q: Does MyISAM support ACID transactions?**
+A: No — only InnoDB does among MySQL's common engines. `COMMIT`/`ROLLBACK` are effectively no-ops on MyISAM tables.
+
+**Q: If a transaction violates a FOREIGN KEY constraint mid-way, which ACID property is being enforced by blocking it?**
+A: Consistency.
+
+**Q: If you run `START TRANSACTION`, some DML, then `ROLLBACK` on a MyISAM table, what happens?**
+A: Nothing rolls back — MyISAM doesn't support transactions, so the changes are already permanent regardless of the ROLLBACK call. This tests whether you know ACID is an engine-level guarantee, not a MySQL-wide one.
