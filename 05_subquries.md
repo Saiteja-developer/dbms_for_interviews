@@ -478,3 +478,28 @@ WHERE marks >= ALL (SELECT marks FROM students s2 WHERE s2.department_id = s.dep
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — Subqueries — https://dev.mysql.com/doc/refman/8.0/en/subqueries.html
 - GeeksforGeeks SQL Subqueries — https://www.geeksforgeeks.org/sql-subquery/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: Why is `NOT EXISTS` generally safer than `NOT IN`?**
+A: `NOT EXISTS` only checks whether any row exists, so it's unaffected by NULLs in the subquery result. `NOT IN` compares actual values with `<>`, and a NULL anywhere in that list silently makes the whole condition return zero rows.
+
+**Q: What does `SELECT 1` inside an EXISTS subquery actually do/return, and does the `1` matter?**
+A: `EXISTS` only cares whether the subquery returns *any* row at all — it never looks at the selected values. `SELECT 1` is just a cheap, conventional placeholder; `SELECT *` or any column would behave identically.
+
+**Q: What does `x > ALL (empty subquery)` evaluate to, and why?**
+A: `TRUE` for every row — "greater than every value in an empty set" is vacuously true, since there's nothing to fail the comparison against. The mirror case: `ANY` against an empty subquery is always `FALSE`.
+
+**Q: Rewrite `marks > ALL (SELECT marks FROM ...)` using MAX instead.**
+A: `marks > (SELECT MAX(marks) FROM ...)`.
+
+**Q: Rewrite `marks > ANY (SELECT marks FROM ...)` using MIN instead.**
+A: `marks > (SELECT MIN(marks) FROM ...)`.
+
+**Q: What makes a subquery "correlated"?**
+A: It references a column from the outer query, so it can't be evaluated once independently — conceptually, MySQL re-evaluates it for every row the outer query considers, unlike an uncorrelated subquery which runs once.
+
+**Q: A subquery that returns multiple rows — why does using it with `=` throw an error?**
+A: `=` expects exactly one value to compare against; a multi-row subquery must instead be paired with `IN`, `ANY`, `ALL`, or `EXISTS`.
