@@ -209,3 +209,28 @@ SELECT name, marks FROM students WHERE department_id = 1;
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — InnoDB Indexes — https://dev.mysql.com/doc/refman/8.0/en/mysql-indexes.html
 - GeeksforGeeks — Indexing in DBMS / B+ Trees — https://www.geeksforgeeks.org/indexing-in-databases-set-1/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: Why can a table have only one clustered index but many non-clustered indexes?**
+A: Data can only be physically sorted one way at a time (that's the clustered index). Non-clustered indexes are separate structures pointing back to the data, so there's no such limit on how many can exist.
+
+**Q: In InnoDB, what does a secondary index actually store as its "pointer" to the row?**
+A: The primary key value — not a raw physical disk address. Looking a row up via a secondary index means an extra step: use the found PK value to look the full row up in the clustered index.
+
+**Q: What's the structural difference between a B-Tree and a B+ Tree?**
+A: A B-Tree can store actual data in any node, including internal ones. A B+ Tree stores data only in leaf nodes, with internal nodes used purely for navigation, and leaf nodes linked together.
+
+**Q: Why is a B+ Tree better suited for database indexes than a plain B-Tree?**
+A: Linked leaf nodes make range queries (BETWEEN, ORDER BY, >) fast, since you can just walk the linked leaves instead of re-traversing the tree. Smaller internal nodes (keys only) also mean a shorter, wider tree and fewer disk reads per lookup.
+
+**Q: Why does tree height matter for index performance?**
+A: Each level of the tree typically costs at least one disk read — a shorter/wider tree means fewer disk I/O operations per lookup, which is the actual bottleneck, not CPU computation.
+
+**Q: If you have a composite index on `(a, b, c)`, will a query filtering only on `b` use it?**
+A: No — the leftmost prefix rule means the index is only usable when the leftmost column(s), starting from `a`, are included in the filter.
+
+**Q: What makes an index a "covering index" for a particular query?**
+A: Every column the query needs — both in SELECT and WHERE — exists within the index itself, so MySQL never has to look up the actual row data.
