@@ -79,3 +79,19 @@ COMMIT;
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — InnoDB Multi-Versioning — https://dev.mysql.com/doc/refman/8.0/en/innodb-multi-versioning.html
 - GeeksforGeeks — MVCC in DBMS — https://www.geeksforgeeks.org/multiversion-concurrency-control-mvcc-in-sql-server/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: What two hidden columns does InnoDB use to implement MVCC?**
+A: `DB_TRX_ID` (the transaction that last modified this row version) and `DB_ROLL_PTR` (a pointer into the undo log for the previous version).
+
+**Q: Does a plain SELECT statement ever get blocked by a concurrent UPDATE in InnoDB?**
+A: No — MVCC serves it a consistent snapshot (its Read View) instead of blocking; ordinary reads never wait on writers.
+
+**Q: How does MVCC specifically enable MySQL's default Repeatable Read isolation level?**
+A: Each transaction keeps using the Read View/snapshot taken at its start, so repeated reads within it see the same data throughout, regardless of what other transactions commit in the meantime.
+
+**Q: What happens to old row versions once no transaction needs them anymore?**
+A: InnoDB's purge process cleans up old undo log entries that are no longer needed by any active Read View.
