@@ -339,3 +339,22 @@ ORDER BY days_enrolled DESC;
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — Date and Time Functions — https://dev.mysql.com/doc/refman/8.0/en/date-and-time-functions.html
 - GeeksforGeeks SQL Date Functions — https://www.geeksforgeeks.org/mysql-date-time-functions/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: Difference between NOW() and CURDATE()?**
+A: `NOW()` returns the current date AND time; `CURDATE()` returns just the date. Comparing a DATE column to `NOW()` almost never matches, since the time portion rarely lines up.
+
+**Q: Why does `WHERE YEAR(admission_date) = 2023` hurt performance?**
+A: Wrapping an indexed column in a function forces MySQL to compute that function for every row, which blocks normal index usage. A range filter (`admission_date BETWEEN '2023-01-01' AND '2023-12-31'`) gets the same rows while staying index-friendly.
+
+**Q: DATEDIFF vs TIMESTAMPDIFF?**
+A: `DATEDIFF` always returns a difference in whole days. `TIMESTAMPDIFF` returns a difference in whichever unit you specify (DAY, WEEK, MONTH, YEAR, etc.) — more flexible for things like "years enrolled."
+
+**Q: What does `DATEDIFF('2023-06-01', '2023-08-01')` return, and why?**
+A: A negative number — `DATEDIFF` computes `date1 - date2`, so reversing the argument order flips the sign.
+
+**Q: How would you format a date as DD-MM-YYYY?**
+A: `DATE_FORMAT(date_column, '%d-%m-%Y')`.
