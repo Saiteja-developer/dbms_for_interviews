@@ -532,3 +532,22 @@ SUM(marks) OVER (ORDER BY marks DESC ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) A
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — Window Functions — https://dev.mysql.com/doc/refman/8.0/en/window-functions.html
 - GeeksforGeeks SQL Window Functions — https://www.geeksforgeeks.org/window-functions-in-sql/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: Why can't you filter directly on `ROW_NUMBER() = 1` in the same query's WHERE clause?**
+A: Window functions are evaluated after WHERE in logical execution order — the row number doesn't exist yet at the WHERE stage. Wrap the query in a subquery/CTE and filter in the outer layer instead.
+
+**Q: Explain the difference between ROW_NUMBER, RANK, and DENSE_RANK using an example with a tie.**
+A: For two tied rows in 3rd place: ROW_NUMBER gives them different numbers (e.g. 3 and 4, ignoring the tie). RANK gives both rank 3, then skips to rank 5 for the next row. DENSE_RANK gives both rank 3, then continues at rank 4 with no gap.
+
+**Q: If you want "top 2 distinct scores" rather than "top 2 rows," which function should you use?**
+A: `DENSE_RANK` — since it doesn't skip ranks on ties, filtering `dense_rnk <= 2` reliably captures exactly the top 2 distinct score values, however many rows share them.
+
+**Q: With 6 rows and `NTILE(4)`, how are the rows distributed across the 4 groups?**
+A: 2, 2, 1, 1 — the earlier groups absorb the remainder when rows don't divide evenly.
+
+**Q: What does `PARTITION BY` do differently from `GROUP BY`?**
+A: `PARTITION BY` (used inside `OVER()`) restarts a window function's calculation per group, but keeps every original row in the output. `GROUP BY` collapses all rows in a group down into a single summary row.
