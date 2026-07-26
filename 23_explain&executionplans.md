@@ -27,6 +27,18 @@ JOIN courses c ON e.course_id = c.course_id
 WHERE s.department_id = 1;
 ```
 
+**A representative output might look like this** (exact numbers vary by table size, index cardinality, and MySQL version — but the shape is realistic):
+
+| id | select_type | table | type | possible_keys | key | key_len | rows | filtered | Extra |
+|----|----------------|-------|------|-------------------|------|-----------|------|-------------|-------|
+| 1 | SIMPLE | s | ALL | PRIMARY | NULL | NULL | 6 | 16.67 | Using where |
+| 1 | SIMPLE | e | ref | student_id | student_id | 5 | 1 | 100.00 | NULL |
+| 1 | SIMPLE | c | eq_ref | PRIMARY | PRIMARY | 4 | 1 | 100.00 | NULL |
+
+- One row per table involved in the query (here, `s`, `e`, `c` — matching the three tables joined).
+- `s` shows `type: ALL, key: NULL` — no index on `department_id` yet, so it's a full scan of the `students` table (worth adding an index, per File 17).
+- `e` and `c` show `ref`/`eq_ref` — these joins already use indexes efficiently (the foreign key and primary key columns), which is why they don't appear as red flags.
+
 | Column | Meaning |
 |--------|---------|
 | `id` | Query block number (subqueries/unions get different IDs) |
@@ -127,6 +139,16 @@ JOIN enrollments e ON s.student_id = e.student_id
 JOIN courses c ON e.course_id = c.course_id
 WHERE s.department_id = 1;
 ```
+**Output is a text-based tree rather than a table, e.g.:**
+```
+-> Nested loop inner join  (cost=2.1 rows=4) (actual time=0.05..0.09 rows=4 loops=1)
+    -> Nested loop inner join  (cost=1.4 rows=4) (actual time=0.03..0.05 rows=4 loops=1)
+        -> Filter: (s.department_id = 1)  (cost=0.85 rows=4) (actual time=0.02..0.03 rows=4 loops=1)
+            -> Table scan on s  (cost=0.85 rows=6) (actual time=0.01..0.02 rows=6 loops=1)
+        -> Index lookup on e using student_id (cost=0.14 rows=1) (actual time=0.005..0.006 rows=1 loops=4)
+    -> Single-row index lookup on c using PRIMARY (cost=0.18 rows=1) (actual time=0.004..0.004 rows=1 loops=4)
+```
+- The key difference from plain `EXPLAIN`: every line shows both `cost=` (the optimizer's estimate) **and** `actual time=...rows=...` (what genuinely happened when the query ran) — letting you spot exactly where an estimate and reality diverge.
 - Shows **actual** row counts and **actual** timing per step, not just the optimizer's estimate — more trustworthy when estimates and reality diverge (e.g., due to stale statistics, File 18).
 
 ---
