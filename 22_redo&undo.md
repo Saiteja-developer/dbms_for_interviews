@@ -106,3 +106,19 @@ COMMIT;
 - MySQL 8.0 Reference Manual — InnoDB Redo Log — https://dev.mysql.com/doc/refman/8.0/en/innodb-redo-log.html
 - MySQL 8.0 Reference Manual — The Binary Log — https://dev.mysql.com/doc/refman/8.0/en/binary-log.html
 - GeeksforGeeks — MySQL Logging — https://www.geeksforgeeks.org/mysql-logging/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: Why does InnoDB write to the redo log before modifying the actual data page, rather than just writing the data page directly?**
+A: Write-Ahead Logging — sequential log writes are much faster than random writes scattered across data files; durability is achieved cheaply this way, with the actual page flush deferred to whenever convenient.
+
+**Q: Name the two distinct purposes the undo log serves.**
+A: Rolling back a transaction's changes (Atomicity), and reconstructing old row versions needed by other transactions' consistent reads (MVCC).
+
+**Q: Why is row-based binlog format generally safer than statement-based?**
+A: Statement-based replays the exact SQL, which can produce different results on a replica if the statement is non-deterministic (e.g. uses `NOW()` or `RAND()`). Row-based replicates the actual resulting data changes directly, avoiding that risk.
+
+**Q: What's the key difference in scope between the redo/undo logs and the binary log?**
+A: Redo and undo logs are InnoDB-internal mechanisms for crash recovery and transaction rollback/MVCC. The binary log is MySQL server-wide (not engine-specific) and powers replication and point-in-time recovery.
