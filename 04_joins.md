@@ -520,3 +520,28 @@ LEFT JOIN enrollments e ON s.student_id = e.student_id AND e.grade = 'A';
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — JOIN Syntax — https://dev.mysql.com/doc/refman/8.0/en/join.html
 - GeeksforGeeks SQL Joins — https://www.geeksforgeeks.org/sql-join-set-1-inner-left-right-and-full-joins/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: Why doesn't MySQL support FULL OUTER JOIN natively?**
+A: It was simply never implemented in MySQL's SQL engine — standard SQL defines it, but MySQL only ships LEFT/RIGHT/INNER/CROSS JOIN directly.
+
+**Q: How would you simulate a FULL OUTER JOIN?**
+A: `LEFT JOIN ... UNION ... RIGHT JOIN` on the same two tables — UNION removes the duplicate rows both halves would otherwise produce for matched pairs.
+
+**Q: Rewrite `SELECT name FROM students WHERE student_id IN (SELECT student_id FROM enrollments)` using a JOIN instead. When would the two NOT produce equivalent results?**
+A: `SELECT DISTINCT s.name FROM students s JOIN enrollments e ON s.student_id = e.student_id;` — they diverge if a student has multiple enrollments: the JOIN version produces duplicate name rows unless `DISTINCT` is added, while the subquery version never duplicates since `IN` only checks membership.
+
+**Q: Give a real-world example where a non-equi join (not `=`) would be necessary.**
+A: Bucketing a value into a range table — e.g. joining a price to a "tax bracket" table `ON price BETWEEN bracket_min AND bracket_max`, or matching a date into a validity-period table.
+
+**Q: Given a LEFT JOIN with a condition on the right table placed in WHERE instead of ON, what silently changes about the result?**
+A: It behaves like an INNER JOIN — WHERE runs after the join has already filled unmatched rows with NULL, and `NULL = value` is never TRUE, so unmatched left-side rows get filtered out entirely.
+
+**Q: In a self-join, why use `a.id < b.id` instead of `a.id <> b.id`?**
+A: `<>` produces both mirrored pairs (A-B and B-A) plus lets a row pair with itself if not excluded separately; `<` on a unique/ID column gives each unique pair exactly once, with no self-pairing.
+
+**Q: JOIN vs subquery — when would you prefer each?**
+A: JOIN when you need columns from both tables in the output or expect multiple matches per row; a subquery (IN/EXISTS) when you're only checking existence/membership and don't need columns from the other table.
