@@ -150,3 +150,19 @@ WHERE s.department_id = 1;
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — EXPLAIN Output Format — https://dev.mysql.com/doc/refman/8.0/en/explain-output.html
 - GeeksforGeeks — EXPLAIN in MySQL — https://www.geeksforgeeks.org/explain-in-mysql/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: What's the single most important column in EXPLAIN output to check first?**
+A: `type` — it reveals the access method MySQL chose; `ALL` (a full table scan) is the biggest red flag to look for.
+
+**Q: What does `key = NULL` mean, and what should you investigate?**
+A: No index was used for this query — check whether an appropriate index exists, or whether something in the query (like a function wrapping the column) is preventing index usage.
+
+**Q: What does `Using filesort` in Extra indicate, and how might you fix it?**
+A: MySQL couldn't satisfy the sort using index order and had to sort the results separately. Often fixable by adding or adjusting a composite index whose stored order already matches the ORDER BY.
+
+**Q: What's the difference between EXPLAIN and EXPLAIN ANALYZE?**
+A: `EXPLAIN` shows the planned/estimated execution strategy without actually running the query. `EXPLAIN ANALYZE` actually executes it and reports real row counts and timing, which is more trustworthy when estimates and reality diverge.
