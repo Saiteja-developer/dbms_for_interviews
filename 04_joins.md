@@ -340,6 +340,7 @@ SELECT s.name, e.grade
 FROM students s, enrollments e
 WHERE s.student_id = e.student_id;
 ```
+**Output:** identical to Section 2's INNER JOIN result — 5 rows (Aditi ×2, Rahul, Veeraj, Sneha) — since this comma syntax with a matching WHERE condition IS an inner join, just written the old way.
 - This comma-based syntax still works in MySQL but is considered outdated — the explicit `JOIN ... ON` syntax is clearer, less error-prone (forgetting the WHERE condition here silently turns it into a CROSS JOIN), and is what you should always write. Recognizing this old style matters mainly for reading legacy code.
 
 ---
