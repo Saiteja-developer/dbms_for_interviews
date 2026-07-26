@@ -318,3 +318,25 @@ FROM students;
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — String Functions — https://dev.mysql.com/doc/refman/8.0/en/string-functions.html
 - GeeksforGeeks SQL String Functions — https://www.geeksforgeeks.org/sql-string-functions/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: What happens if CONCAT receives a NULL argument?**
+A: The entire result becomes NULL — one missing value nulls out the whole concatenated string. Use `CONCAT_WS` instead, which skips NULLs rather than propagating them.
+
+**Q: Difference between LENGTH and CHAR_LENGTH?**
+A: `LENGTH` counts bytes; `CHAR_LENGTH` counts characters — they give the same result for plain ASCII text but diverge on multi-byte (non-English/emoji) text.
+
+**Q: Are SQL string positions 0-indexed or 1-indexed?**
+A: 1-indexed — `SUBSTRING(name, 1, 3)` starts at the very first character, not the second.
+
+**Q: What does TRIM remove by default?**
+A: Leading and trailing spaces. To remove a different character, it must be specified explicitly: `TRIM('*' FROM str)`.
+
+**Q: Is REPLACE case-sensitive in MySQL?**
+A: Yes, by default — `REPLACE('Hyderabad', 'hyderabad', 'X')` makes no change, since the case doesn't match.
+
+**Q: How would you extract the domain part of an email address?**
+A: `SUBSTRING(email, LOCATE('@', email) + 1)` — find the position of `@` with `LOCATE`, then take everything after it.
