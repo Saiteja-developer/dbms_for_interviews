@@ -77,3 +77,19 @@ SHOW VARIABLES LIKE 'default_storage_engine';
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — Storage Engines — https://dev.mysql.com/doc/refman/8.0/en/storage-engines.html
 - GeeksforGeeks — InnoDB vs MyISAM — https://www.geeksforgeeks.org/difference-between-innodb-and-myisam-in-mysql/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: Why would you ever still choose MyISAM today?**
+A: Rarely — mostly legacy compatibility, or narrow read-heavy/archival cases; not a common modern choice given InnoDB's caught up on full-text search too.
+
+**Q: Does MyISAM enforce FOREIGN KEY constraints you define on it?**
+A: No — MySQL lets you declare them syntactically, but they're silently not enforced.
+
+**Q: What happens to a MyISAM table's data integrity after an unclean server shutdown, compared to InnoDB?**
+A: MyISAM has no automatic crash recovery mechanism and can be left corrupted, requiring manual `REPAIR TABLE`. InnoDB uses its redo log to automatically recover to a consistent state on restart.
+
+**Q: What's the main reason InnoDB replaced MyISAM as MySQL's default engine?**
+A: Row-level locking, full ACID transaction support, foreign key enforcement, and automatic crash recovery — all essential for real concurrent, reliable applications.
