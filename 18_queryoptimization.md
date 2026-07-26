@@ -141,3 +141,19 @@ SET GLOBAL long_query_time = 2;   -- log queries taking longer than 2 seconds
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — Optimization — https://dev.mysql.com/doc/refman/8.0/en/optimization.html
 - GeeksforGeeks — Query Optimization in DBMS — https://www.geeksforgeeks.org/query-optimization-in-relational-algebra/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: What is the "N+1 query problem," and how do you fix it?**
+A: Looping and issuing a separate query per row (1 query for the list + N more for each row's related data) instead of one JOIN that retrieves everything in a single round trip. Fixed by combining into one JOIN query.
+
+**Q: Why avoid wrapping an indexed column in a function inside WHERE?**
+A: It forces MySQL to compute the function for every single row, which blocks index usage. A range condition (e.g. a date range instead of `YEAR(col) = ...`) achieves the same filter while staying index-friendly.
+
+**Q: What does the MySQL query optimizer actually do?**
+A: It's cost-based — it estimates the cost of several possible execution plans (which index to use, join order, sort strategy) using internal statistics, and picks the cheapest one it finds; `ANALYZE TABLE` refreshes those statistics when they go stale.
+
+**Q: Does MySQL 8.0 have a query cache?**
+A: No — the query cache was removed entirely in MySQL 8.0; don't reference it as current behavior even though older tutorials still describe it.
