@@ -521,3 +521,61 @@ ROLLBACK;   -- the delete AND everything the triggers did are both undone
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — https://dev.mysql.com/doc/refman/8.0/en/
 - GeeksforGeeks — Views / Stored Procedures / Triggers — https://www.geeksforgeeks.org/sql-tutorial/
+
+---
+
+## 📝 Interview Q&A — Answered
+
+**Q: What's the performance difference between UNION and UNION ALL, and why?**
+A: UNION is slower — it runs an extra pass to remove duplicate rows across the combined results. UNION ALL skips that pass and simply concatenates everything, so it's faster.
+
+**Q: Can two SELECTs with a different number of columns be UNIONed?**
+A: No — MySQL throws an error; both SELECTs must return the same number of columns, in compatible types.
+
+**Q: Where must ORDER BY go in a query using UNION?**
+A: Only once, at the very end of the entire combined query — it applies to the whole unioned result set, not to either SELECT individually.
+
+**Q: Does a view store data, or does it store a query?**
+A: A query — every time you `SELECT` from a view, MySQL re-runs the underlying query against the live base tables.
+
+**Q: Why can't a view with GROUP BY be updated directly?**
+A: MySQL can't unambiguously map an aggregated/grouped output row back to a single underlying source row to apply the update to.
+
+**Q: Give a real use case for views.**
+A: Restricting which columns/rows a user can see (combined with `GRANT` on the view instead of the base table), simplifying a repeated complex JOIN, or providing a stable interface even if the underlying tables change.
+
+**Q: What's the difference between IN, OUT, and INOUT parameters?**
+A: `IN` passes a value into the procedure (the default). `OUT` lets the procedure set a value that the caller reads afterward. `INOUT` does both — the caller passes a value in, the procedure can modify it, and the caller reads the updated value back.
+
+**Q: Why is `DELIMITER $$` necessary when writing a procedure?**
+A: A procedure's body contains semicolons internally; without temporarily changing the statement delimiter, MySQL would think the `CREATE PROCEDURE` statement ends at the very first internal semicolon.
+
+**Q: What's one real advantage of a stored procedure over running the same logic from application code?**
+A: It executes server-side, cutting down the network round trips needed for multi-step logic compared to issuing several separate queries from the application.
+
+**Q: Difference between BEFORE and AFTER triggers — when would you use each?**
+A: BEFORE triggers can modify the incoming row (via `NEW.column`) before it's written — used for validation/cleaning. AFTER triggers run once the change is already applied — used for logging/auditing.
+
+**Q: Does a trigger fire once per statement or once per row?**
+A: Once per row affected — a single UPDATE touching 100 rows fires an AFTER UPDATE trigger 100 times.
+
+**Q: What are `NEW` and `OLD`, and which trigger types can access each?**
+A: `NEW` is the incoming/new row value, available in INSERT and UPDATE triggers. `OLD` is the previous/existing value, available in UPDATE and DELETE triggers.
+
+**Q: What's a downside of relying heavily on triggers in a real system?**
+A: The logic becomes "hidden" — not visible in the application code — making the system's overall behavior harder to trace and debug.
+
+**Q: What is the principle of least privilege, and how does DCL enforce it?**
+A: Grant a user only the minimum privileges needed to do their job, nothing more. `GRANT`/`REVOKE` let you tune access precisely — per database, table, or even column/procedure.
+
+**Q: Why might you GRANT access to a view instead of the underlying table?**
+A: It restricts which columns/rows are visible — e.g. hiding `marks`/`email` from a directory view while still allowing name/city to be queried.
+
+**Q: What's the difference between COMMIT and SAVEPOINT?**
+A: COMMIT permanently ends the transaction, making all its changes final. SAVEPOINT marks an intermediate point within an ongoing transaction that you can roll back to without ending or losing the whole transaction.
+
+**Q: Does TRUNCATE respect ROLLBACK?**
+A: No — it's DDL, which auto-commits, so it generally can't be undone with ROLLBACK.
+
+**Q: If a trigger's actions happen inside a transaction that later rolls back, are the trigger's changes undone too?**
+A: Yes — the trigger's effects are part of the same transaction, so a ROLLBACK undoes both the original statement and anything the trigger did.
