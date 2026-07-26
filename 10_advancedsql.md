@@ -17,51 +17,81 @@ SELECT columns FROM table2;
 - Both `SELECT`s must return the **same number of columns**, in compatible datatypes — column names in the output come from the first `SELECT`.
 
 ### 1.2 Examples
+
+> Working data for this section: students Aditi(dept1,91.50,Hyderabad), Rahul(dept2,78.20,Chennai), Veeraj(dept1,88.00,Hyderabad), Sneha(dept1,95.75,Mumbai), Kiran(dept2,60.00,Delhi), Meera(dept1,NULL,Hyderabad); departments 1=CSE, 2=ECE.
+
+**1. Basic UNION — combine two lists, duplicates removed:**
 ```sql
--- 1. Basic UNION — combine two lists, duplicates removed
 SELECT city FROM students
 UNION
-SELECT building FROM departments;
+SELECT department_name FROM departments;
+```
+**Output:** Hyderabad, Chennai, Mumbai, Delhi, CSE, ECE *(6 rows — every value here happens to be unique already, so UNION's de-duplication has nothing to actually remove in this particular case; it would matter if a city name and a department name ever collided.)*
 
--- 2. UNION ALL — same combine, but keeps duplicates (faster, no de-dup pass)
+**2. UNION ALL — same combine, but keeps duplicates:**
+```sql
 SELECT department_id FROM students
 UNION ALL
 SELECT department_id FROM courses;
+```
+**Output:** 10 rows total — the 6 students' department_ids (1,2,1,1,2,1) followed by the 4 courses' department_ids (1,2,1,2), with every duplicate value kept since this is `UNION ALL`.
 
--- 3. UNION to merge two filtered subsets into one report
+**3. UNION to merge two filtered subsets into one report:**
+```sql
 SELECT name, 'High Scorer' AS category FROM students WHERE marks > 90
 UNION
 SELECT name, 'Needs Support' AS category FROM students WHERE marks < 65;
+```
+**Output:**
+| name | category |
+|------|-------------|
+| Aditi | High Scorer |
+| Sneha | High Scorer |
+| Kiran | Needs Support |
+*(Meera is excluded from both halves — her NULL marks never satisfies `> 90` or `< 65`.)*
 
--- 4. UNION with ORDER BY — must appear once, at the very end, applies to the whole combined result
+**4. UNION with ORDER BY at the very end:**
+```sql
 SELECT name, marks FROM students WHERE department_id = 1
 UNION
 SELECT name, marks FROM students WHERE department_id = 2
 ORDER BY marks DESC;
+```
+**Output:** Sneha (95.75), Aditi (91.50), Veeraj (88.00), Rahul (78.20), Kiran (60.00), Meera (NULL, sorts last in DESC) — all 6 students, sorted once as a single combined result.
 
--- 5. UNION of three SELECTs together (not just two)
+**5. UNION of three SELECTs together:**
+```sql
 SELECT name FROM students WHERE city = 'Hyderabad'
 UNION
 SELECT name FROM students WHERE city = 'Chennai'
 UNION
 SELECT name FROM students WHERE city = 'Mumbai';
+```
+**Output:** Aditi, Veeraj, Meera, Rahul, Sneha *(5 rows — everyone except Kiran, who's in Delhi, not covered by any of the three branches)*
 
--- 6. Simulating FULL OUTER JOIN (recap from File 04) — the classic real use of UNION
+**6. Simulating FULL OUTER JOIN — the classic real use of UNION:**
+```sql
 SELECT s.name, e.grade FROM students s LEFT JOIN enrollments e ON s.student_id = e.student_id
 UNION
 SELECT s.name, e.grade FROM students s RIGHT JOIN enrollments e ON s.student_id = e.student_id;
+```
+**Output:** identical to File 04 Section 11's result — Aditi/A, Aditi/A+, Rahul/B, Veeraj/A, Sneha/B+, Kiran/NULL, Meera/NULL (7 rows).
 
--- 7. UNION ALL for a combined activity log (union of different event types where duplicates are meaningful)
+**7. UNION ALL for a combined activity log:**
+```sql
 SELECT student_id, admission_date AS event_date, 'Admission' AS event_type FROM students
 UNION ALL
 SELECT student_id, enrollment_date, 'Enrollment' FROM enrollments;
+```
+**Output:** 11 rows total — 6 "Admission" events (one per student) plus 5 "Enrollment" events, all stacked together in one combined timeline.
 
--- 8. Column aliases come from the FIRST SELECT only
+**8. Column aliases come from the FIRST SELECT only:**
+```sql
 SELECT name AS person_name FROM students
 UNION
 SELECT department_name FROM departments;
--- output column is called 'person_name' even though the second half selects department_name
 ```
+**Output:** 8 rows — Aditi, Rahul, Veeraj, Sneha, Kiran, Meera, CSE, ECE — all returned under a single output column literally labeled `person_name`, even for the department-name rows contributed by the second half.
 
 ### 1.3 UNION vs UNION ALL vs JOIN
 | | UNION | UNION ALL | JOIN |
@@ -99,6 +129,7 @@ JOIN enrollments e ON s.student_id = e.student_id
 JOIN courses c ON e.course_id = c.course_id;
 
 SELECT * FROM student_courses WHERE grade = 'A';
+-- Output: Aditi/Data Structures/A, Veeraj/DBMS/A (2 rows — Aditi's A+ and Rahul's/Sneha's B/B+ don't match grade = 'A' exactly)
 
 -- 2. View that pre-aggregates data
 CREATE VIEW department_summary AS
@@ -106,6 +137,7 @@ SELECT department_id, COUNT(*) AS student_count, AVG(marks) AS avg_marks
 FROM students GROUP BY department_id;
 
 SELECT * FROM department_summary WHERE avg_marks > 80;
+-- Output: department_id=1, student_count=4, avg_marks=91.75 (dept 2's 69.10 doesn't clear 80)
 
 -- 3. View that restricts columns — useful for DCL-style access control (recap File 01/DCL below)
 CREATE VIEW public_student_directory AS
@@ -448,11 +480,13 @@ RELEASE SAVEPOINT savepoint_name;
 START TRANSACTION;
 UPDATE students SET marks = marks + 5 WHERE department_id = 1;
 COMMIT;
+-- Result: 4 rows affected (Aditi, Veeraj, Sneha, Meera — all dept 1); permanent once COMMIT runs
 
 -- 2. Rollback on a mistake
 START TRANSACTION;
 DELETE FROM enrollments WHERE course_id = 1;
 ROLLBACK;   -- undoes the delete completely
+-- Result: the 2 deleted enrollment rows (Aditi's and Sneha's Data Structures entries) are restored — as if the DELETE never happened
 
 -- 3. SAVEPOINT for partial rollback
 START TRANSACTION;
@@ -461,6 +495,7 @@ SAVEPOINT after_first;
 UPDATE students SET marks = 0 WHERE student_id = 2;
 ROLLBACK TO after_first;   -- undoes only the second update
 COMMIT;
+-- Result: Aditi's marks = 100 (kept); Rahul's marks = 78.20, unchanged (the marks=0 update was rolled back to the savepoint)
 
 -- 4. Multi-step atomic operation, tied to a stored procedure (Section 3) for real reuse
 DELIMITER $$
