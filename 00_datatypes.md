@@ -37,10 +37,10 @@ INSERT INTO age_demo VALUES (300);    -- fails
 
 ## 2. 🎯 DECIMAL vs FLOAT / DOUBLE
 
-| Type | Meaning | Use for |
-|---|---|---|
-| `DECIMAL(M, D)` | **Exact.** M = total digits, D = digits after the point. | Money, marks, anything that must be exact. |
-| `FLOAT` (4 bytes), `DOUBLE` (8 bytes) | **Approximate** (binary fractions). | Scientific or sensor data where a tiny error is fine. |
+| Type | What it is |
+|---|---|
+| `DECIMAL(M, D)` | `DECIMAL` stores an **exact** value, where M is the total number of digits and D is the number after the point, so use it for money, marks and anything that must be exact. |
+| `FLOAT` / `DOUBLE` | `FLOAT` (4 bytes) and `DOUBLE` (8 bytes) store an **approximate** value as a binary fraction, so use them for scientific or sensor data where a tiny error is acceptable. |
 
 ### Example 1 — reading `DECIMAL(5,2)`
 **Question:** What is the biggest value `marks DECIMAL(5,2)` can hold?
@@ -48,8 +48,9 @@ INSERT INTO age_demo VALUES (300);    -- fails
 **Output:** `999.99` (5 digits in total, 2 of them after the point)
 
 ```sql
-INSERT INTO students (name, marks) VALUES ('Test', 1000.00);   -- ❌ Error 1264: Out of range
-INSERT INTO students (name, marks) VALUES ('Test', 91.456);    -- stored as 91.46 (rounded)
+CREATE TABLE marks_demo (marks DECIMAL(5,2));                  -- a scratch table, so real data stays clean
+INSERT INTO marks_demo VALUES (1000.00);                       -- ❌ Error 1264: Out of range
+INSERT INTO marks_demo VALUES (91.456);                        -- stored as 91.46 (rounded)
 ```
 **Why:** `DECIMAL` rejects values that are too big and rounds extra decimals.
 > `DECIMAL(5,2)` would also allow 150.00 as "marks". If marks must stay within 0–100, add a rule: `CHECK (marks BETWEEN 0 AND 100)` (enforced from MySQL 8.0.16).
