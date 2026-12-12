@@ -9,6 +9,12 @@
 
 ## 0. Data used (the first 5 students)
 
+By now `students` also holds Meera (no email) and Arjun. To keep every output short and easy to check, we query a small **view** that holds only the first 5 students:
+```sql
+CREATE VIEW students5 AS SELECT * FROM students WHERE student_id <= 5;
+```
+Every query below uses `students5` instead of `students`. On your full table you would also see Meera and Arjun, and Meera's `NULL` email would show up in the results (a good test of the NULL rules).
+
 | student_id | name | city | email |
 |---:|---|---|---|
 | 1 | Aditi | Hyderabad | aditi@college.edu |
@@ -33,7 +39,7 @@ CONCAT_WS(separator, a, b, ...)     -- WS = "with separator"
 ### Example 1 — join columns
 **Question:** Show each student as "name - city".
 ```sql
-SELECT CONCAT(name, ' - ', city) AS name_city FROM students;
+SELECT CONCAT(name, ' - ', city) AS name_city FROM students5;
 ```
 **Output:** Aditi - Hyderabad, Rahul - Chennai, Veeraj - Hyderabad, Sneha - Mumbai, Kiran - Delhi
 
@@ -68,7 +74,7 @@ CHAR_LENGTH(str)   -- number of CHARACTERS
 
 **Question:** Which students have a name shorter than 6 letters?
 ```sql
-SELECT name FROM students WHERE CHAR_LENGTH(name) < 6;
+SELECT name FROM students5 WHERE CHAR_LENGTH(name) < 6;
 ```
 **Output:** Aditi, Rahul, Sneha, Kiran (Veeraj has 6 letters, so he is out)
 
@@ -98,7 +104,7 @@ LOCATE(find, str)                  -- position of find inside str (0 if not foun
 **Question:** Show the first 3 letters, the last 3 letters, and everything from the 2nd letter.
 ```sql
 SELECT name, LEFT(name, 3) AS first3, RIGHT(name, 3) AS last3, SUBSTRING(name, 2) AS from_2nd
-FROM students;
+FROM students5;
 ```
 | name | first3 | last3 | from_2nd |
 |---|---|---|---|
@@ -114,7 +120,7 @@ FROM students;
 SELECT email,
        SUBSTRING(email, 1, LOCATE('@', email) - 1) AS username,
        SUBSTRING(email, LOCATE('@', email) + 1)    AS domain
-FROM students;
+FROM students5;
 ```
 | email | username | domain |
 |---|---|---|
@@ -149,7 +155,7 @@ To remove other characters: `TRIM('*' FROM '***Aditi***')` → `Aditi`, and `TRI
 ### Example 2 — 🎯 compare ignoring case and stray spaces
 **Question:** Find Hyderabad students even if the data is messy (' hyderabad ').
 ```sql
-SELECT name FROM students WHERE LOWER(TRIM(city)) = 'hyderabad';
+SELECT name FROM students5 WHERE LOWER(TRIM(city)) = 'hyderabad';
 ```
 **Output:** Aditi, Veeraj
 
@@ -174,7 +180,7 @@ REPLACE(str, find, replacement)
 ### Example 1 — change an email domain
 **Question:** Move every `@college.edu` address to `@alumni.edu`.
 ```sql
-SELECT email, REPLACE(email, '@college.edu', '@alumni.edu') AS new_email FROM students;
+SELECT email, REPLACE(email, '@college.edu', '@alumni.edu') AS new_email FROM students5;
 ```
 **Output:** aditi@alumni.edu, rahul@alumni.edu, veeraj@alumni.edu, sneha@alumni.edu, **kiran@gmail.com** (unchanged, no match)
 
@@ -202,14 +208,14 @@ SELECT REPLACE('Hyderabad', 'hyderabad', 'XXX')            AS case_check,
 ### 💼 Mask an email
 **Question:** Show emails with the first 3 letters hidden.
 ```sql
-SELECT CONCAT('***', SUBSTRING(email, 4)) AS masked FROM students;
+SELECT CONCAT('***', SUBSTRING(email, 4)) AS masked FROM students5;
 ```
 **Output:** ***ti@college.edu, ***ul@college.edu, ***raj@college.edu, ***ha@college.edu, ***an@gmail.com
 
 ### LPAD — fixed-width codes
 **Question:** Show student ids as 4-digit codes.
 ```sql
-SELECT LPAD(student_id, 4, '0') AS student_code FROM students;
+SELECT LPAD(student_id, 4, '0') AS student_code FROM students5;
 ```
 **Output:** 0001, 0002, 0003, 0004, 0005
 
@@ -218,7 +224,7 @@ SELECT LPAD(student_id, 4, '0') AS student_code FROM students;
 ### FIELD — a custom sort order
 **Question:** List students with Hyderabad first, then Chennai, then Mumbai.
 ```sql
-SELECT name, city FROM students
+SELECT name, city FROM students5
 ORDER BY FIELD(city, 'Hyderabad', 'Chennai', 'Mumbai');
 ```
 **Output:** **Kiran (Delhi)**, Aditi, Veeraj (Hyderabad), Rahul (Chennai), Sneha (Mumbai)
@@ -234,7 +240,7 @@ ORDER BY FIELD(city, 'Hyderabad', 'Chennai', 'Mumbai');
 SELECT UPPER(TRIM(name))                           AS clean_name,
        CONCAT_WS(' | ', TRIM(city), LOWER(email))  AS contact_summary,
        LPAD(student_id, 4, '0')                    AS student_code
-FROM students;
+FROM students5;
 ```
 | clean_name | contact_summary | student_code |
 |---|---|---|
@@ -278,11 +284,11 @@ FROM students;
 
 ```sql
 -- Q1 → ADH, RAC, VEH, SNM, KID
-SELECT CONCAT(UPPER(LEFT(name, 2)), LEFT(city, 1)) AS code FROM students;
+SELECT CONCAT(UPPER(LEFT(name, 2)), LEFT(city, 1)) AS code FROM students5;
 
 -- Q2 → college.edu 4, gmail.com 1
 SELECT SUBSTRING(email, LOCATE('@', email) + 1) AS domain, COUNT(*) AS students
-FROM students GROUP BY domain;
+FROM students5 GROUP BY domain;
 
 -- Q3 → Data_Structures, Digital_Electronics, DBMS, Robotics, Advanced_Databases
 SELECT REPLACE(course_name, ' ', '_') AS course_slug FROM courses;
