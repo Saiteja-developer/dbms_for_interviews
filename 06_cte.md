@@ -1,71 +1,65 @@
 # 06 — Common Table Expressions (CTEs)
 
-> DB used: `college_db`, extended with a self-referencing `prerequisite_id` column on `courses` — needed to demonstrate recursive CTEs meaningfully.
-> A CTE is a named, temporary result set defined with `WITH`, usable only within the query it's attached to.
+> **Database:** `college_db`. We add a course with a prerequisite so recursive CTEs have something real to walk through.
+> **A CTE** is a named, temporary result defined with `WITH`. It lives only for the one query it is attached to. Needs **MySQL 8.0+**.
+> **Format:** every example = **Question → Query → Output → Why**. Outputs were checked by running the queries.
+> 🎯 = asked a lot in interviews. 💼 = habit for real jobs.
 > Sources: MySQL 8.0 Reference Manual, GeeksforGeeks
 
 ---
 
-## 0. Schema addition for this file
+## 0. Setup
 
 ```sql
 ALTER TABLE courses ADD prerequisite_id INT;
 ALTER TABLE courses ADD FOREIGN KEY (prerequisite_id) REFERENCES courses(course_id);
 
-INSERT INTO courses (course_name, department_id, credits, prerequisite_id) VALUES
-  ('Advanced Databases', 1, 4, 3);   -- requires DBMS (course_id 3)
+INSERT INTO courses (course_name, department_id, credits, prerequisite_id)
+VALUES ('Advanced Databases', 1, 4, 3);                       -- needs DBMS
 
-UPDATE courses SET prerequisite_id = 1 WHERE course_name = 'DBMS';               -- DBMS requires Data Structures
-UPDATE courses SET prerequisite_id = 2 WHERE course_name = 'Robotics';           -- Robotics requires Digital Electronics
+UPDATE courses SET prerequisite_id = 1 WHERE course_name = 'DBMS';       -- DBMS needs Data Structures
+UPDATE courses SET prerequisite_id = 2 WHERE course_name = 'Robotics';   -- Robotics needs Digital Electronics
 ```
 
-**courses (final state for this file)**
-| course_id | course_name | department_id | credits | prerequisite_id |
-|-----------|--------------|----------------|---------|-------------------|
-| 1 | Data Structures | 1 | 4 | NULL |
-| 2 | Digital Electronics | 2 | 3 | NULL |
-| 3 | DBMS | 1 | 4 | 1 |
-| 4 | Robotics | 2 | 3 | 2 |
-| 5 | Advanced Databases | 1 | 4 | 3 |
+| course_id | course_name | prerequisite_id |
+|---:|---|---:|
+| 1 | Data Structures | NULL |
+| 2 | Digital Electronics | NULL |
+| 3 | DBMS | 1 |
+| 4 | Robotics | 2 |
+| 5 | Advanced Databases | 3 |
 
-- `Advanced Databases` → requires `DBMS` → requires `Data Structures` — a 2-level prerequisite chain, exactly the kind of hierarchy recursive CTEs are built for.
+Chain: **Advanced Databases → DBMS → Data Structures**. A table that points to itself like this is exactly what recursive CTEs are for.
+The `students` and `enrollments` data is the same as in File 04.
 
 ---
 
-## 1. WITH (non-recursive CTE) — 8 examples
+## 1. WITH — a normal (non-recursive) CTE
 
-### 1.1 Syntax
 ```sql
 WITH cte_name AS (
     SELECT ...
 )
 SELECT ... FROM cte_name;
 ```
-- Think of it as a **named, temporary view** that only exists for the duration of the one query it's attached to.
+Think of it as **a name you give to a sub-result**, so the main query reads top to bottom instead of inside-out.
 
-### 1.2 Examples
-
-**1. Basic CTE — simplify a query that would otherwise need a derived table:**
+### Example 1 — the basic idea
+**Question:** Which departments have an average above 80?
 ```sql
 WITH dept_avg AS (
-    SELECT department_id, AVG(marks) AS avg_marks FROM students GROUP BY department_id
+    SELECT department_id, AVG(marks) AS avg_marks
+    FROM students
+    GROUP BY department_id
 )
 SELECT * FROM dept_avg WHERE avg_marks > 80;
 ```
-**Output:** `department_id = 1, avg_marks = 91.75` *(dept 2's 69.10 doesn't clear 80)*
+**Output:** `department_id = 1`, `avg_marks = 91.75`
 
-**2. CTE joined back to the original table:**
-```sql
-WITH dept_avg AS (
-    SELECT department_id, AVG(marks) AS avg_marks FROM students GROUP BY department_id
-)
-SELECT s.name, s.marks, d.avg_marks
-FROM students s
-JOIN dept_avg d ON s.department_id = d.department_id;
-```
-**Output:** every dept-1 student (Aditi, Veeraj, Sneha, Meera) paired with `avg_marks = 91.75`; every dept-2 student (Rahul, Kiran) paired with `avg_marks = 69.10`.
+**Why:** the CTE builds one row per department. The final query filters it. A derived table in `FROM` gives the same result, but the CTE is easier to read.
 
-**3. Multiple CTEs in one query, defined together:**
+### Example 2 — two CTEs in one query
+**Question:** For each department, show the average marks and the student count.
 ```sql
 WITH dept_avg AS (
     SELECT department_id, AVG(marks) AS avg_marks FROM students GROUP BY department_id
@@ -73,312 +67,230 @@ WITH dept_avg AS (
 dept_count AS (
     SELECT department_id, COUNT(*) AS student_count FROM students GROUP BY department_id
 )
-SELECT a.department_id, a.avg_marks, c.student_count
+SELECT a.department_id, ROUND(a.avg_marks, 2) AS avg_marks, c.student_count
 FROM dept_avg a
-JOIN dept_count c ON a.department_id = c.department_id;
+JOIN dept_count c ON a.department_id = c.department_id
+ORDER BY a.department_id;
 ```
-**Output:**
 | department_id | avg_marks | student_count |
-|------------------|-----------|-------------------|
+|---:|---:|---:|
 | 1 | 91.75 | 4 |
 | 2 | 69.10 | 2 |
 
-**4. A CTE referencing another CTE defined earlier in the same WITH block:**
+**Why:** write `WITH` once, then separate the CTEs with a comma.
+
+### Example 3 — one CTE using an earlier one
+**Question:** Which departments beat the college-wide average?
 ```sql
 WITH dept_avg AS (
     SELECT department_id, AVG(marks) AS avg_marks FROM students GROUP BY department_id
 ),
-above_college_avg AS (
+above_college AS (
     SELECT * FROM dept_avg WHERE avg_marks > (SELECT AVG(marks) FROM students)
 )
-SELECT * FROM above_college_avg;
+SELECT * FROM above_college;
 ```
-**Output:** `department_id = 1, avg_marks = 91.75` — dept 1 clears the college-wide average of 82.69; dept 2 doesn't.
+**Output:** `department_id = 1`, `avg_marks = 91.75`
 
-**5. CTE built from a JOIN, then filtered in the outer query:**
+**Why:** a CTE can use any CTE written **before** it in the same `WITH`. Steps read like a recipe: build, then filter.
+
+### Example 4 — 💼 CTE to make a long query readable
+**Question:** Who got an A or A+, and in which course?
 ```sql
 WITH enrollment_details AS (
     SELECT s.name, c.course_name, e.grade
     FROM students s
     JOIN enrollments e ON s.student_id = e.student_id
-    JOIN courses c ON e.course_id = c.course_id
+    JOIN courses c     ON e.course_id  = c.course_id
 )
-SELECT * FROM enrollment_details WHERE grade IN ('A', 'A+');
+SELECT * FROM enrollment_details
+WHERE grade IN ('A', 'A+')
+ORDER BY name, grade;
 ```
-**Output:**
 | name | course_name | grade |
-|------|--------------|-------|
+|---|---|---|
 | Aditi | Data Structures | A |
 | Aditi | DBMS | A+ |
 | Veeraj | DBMS | A |
-*(Rahul's B and Sneha's B+ are filtered out by the outer WHERE.)*
 
-**6. CTE used purely for readability — breaking a long query into named steps:**
-```sql
-WITH high_scorers AS (
-    SELECT student_id, name, marks FROM students WHERE marks > 85
-)
-SELECT h.name, e.course_name
-FROM high_scorers h
-JOIN enrollments e ON h.student_id = e.student_id;
--- would be much harder to read as one big nested subquery
-```
-**Output:**
-| name | course_name |
-|------|--------------|
-| Aditi | Data Structures |
-| Aditi | DBMS |
-| Veeraj | DBMS |
-*(High scorers are Aditi 91.50, Veeraj 88.00, Sneha 95.75 — but Sneha has no enrollment record, so the JOIN drops her from this particular output; she'd still show up if this were a LEFT JOIN instead.)*
+**Why:** the messy 3-table join is named once. The main query is then one simple filter.
 
-**7. CTE that pre-computes a rank-like column (preview of the Window Functions file):**
-```sql
-WITH ranked AS (
-    SELECT name, marks, RANK() OVER (ORDER BY marks DESC) AS rnk FROM students WHERE marks IS NOT NULL
-)
-SELECT * FROM ranked WHERE rnk <= 3;
-```
-**Output:** Sneha (95.75, rank 1), Aditi (91.50, rank 2), Veeraj (88.00, rank 3)
+> 💼 **At work:** use CTEs to split a big report query into named steps ("clean data", "totals", "final"). The next person can read each step on its own.
 
-**8. CTE used inside an UPDATE — bump marks for underperforming departments:**
-```sql
-WITH low_dept AS (
-    SELECT department_id FROM students GROUP BY department_id HAVING AVG(marks) < 75
-)
-UPDATE students SET marks = marks + 5
-WHERE department_id IN (SELECT department_id FROM low_dept);
-```
-**Output:** `2 rows affected` — dept 2 (average 69.10) is the only department under 75, so Rahul and Kiran each get +5: Rahul becomes 83.20, Kiran becomes 65.00. Dept 1's 91.75 average means it's untouched.
+### CTE, derived table, view
 
-### 1.3 CTE vs Derived Table vs View
-| | CTE | Derived table (subquery in FROM) | View |
-|---|-----|-------------------------------------|------|
-| Lifespan | One query only | One query only | Permanent, stored in the schema |
-| Readability | High — named, can appear before it's used | Lower — nested inline | High, but adds a schema object |
-| Can reference itself (recursion) | Yes | No | No |
-| Reusable across queries | No | No | Yes |
-
-### 1.4 Interview questions
-- What's the main readability advantage of a CTE over a nested subquery?
-- Can a CTE be reused across multiple separate queries? *(No — it only lives for the one statement it's attached to.)*
-- Can one CTE reference another CTE defined earlier in the same `WITH` block? *(Yes.)*
+| Thing | How it differs |
+|---|---|
+| **CTE** | A named result that lives for one query only, and the only one of the three that can call itself (recursion). |
+| **Derived table** | An unnamed subquery written inside `FROM`, it also lives for one query only and cannot call itself. |
+| **View** | A saved query stored in the database that any query can reuse later (File 10). |
 
 ---
 
-## 2. Recursive CTEs — 8 examples
+## 2. 🎯 Recursive CTE — a query that calls itself
 
-### 2.1 Syntax
 ```sql
 WITH RECURSIVE cte_name AS (
-    -- anchor member (the starting point — runs once)
-    SELECT ...
-
+    SELECT ...                          -- 1. ANCHOR: the starting rows (runs once)
     UNION ALL
-
-    -- recursive member (references cte_name itself — runs repeatedly)
-    SELECT ... FROM cte_name JOIN ... 
+    SELECT ... FROM cte_name ...        -- 2. RECURSIVE part: uses the previous round's rows
 )
 SELECT * FROM cte_name;
 ```
-- The **anchor** query runs first and seeds the result.
-- The **recursive** query then repeatedly runs, each time using the *previous* iteration's output as its input, until it produces zero new rows — at which point recursion stops.
+**How it runs:** the anchor makes the first rows. The recursive part runs again and again, each time on the rows from the previous round. It **stops when a round returns no new rows**.
 
-### 2.2 Examples
-
+### Example 1 — the simplest one: count 1 to 5
+**Question:** Generate the numbers 1 to 5.
 ```sql
--- 1. The simplest possible recursive CTE — generate numbers 1 to 10
 WITH RECURSIVE numbers AS (
-    SELECT 1 AS n
+    SELECT 1 AS n                              -- anchor
     UNION ALL
-    SELECT n + 1 FROM numbers WHERE n < 10
+    SELECT n + 1 FROM numbers WHERE n < 5      -- recursive part, stops at 5
 )
 SELECT * FROM numbers;
--- Output: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+```
+**Output:** 1, 2, 3, 4, 5
 
--- 2. Full prerequisite chain for one specific course (Advanced Databases)
-WITH RECURSIVE prereq_chain AS (
+**Why:** round 1 gives 1 → round 2 gives 2 → ... → at n = 5 the `WHERE n < 5` finds nothing, so it stops.
+
+### Example 2 — 🎯 follow a chain (prerequisites)
+**Question:** What must a student finish before taking Advanced Databases?
+```sql
+WITH RECURSIVE chain AS (
     SELECT course_id, course_name, prerequisite_id, 1 AS level
     FROM courses WHERE course_name = 'Advanced Databases'
 
     UNION ALL
 
-    SELECT c.course_id, c.course_name, c.prerequisite_id, pc.level + 1
+    SELECT c.course_id, c.course_name, c.prerequisite_id, ch.level + 1
     FROM courses c
-    JOIN prereq_chain pc ON c.course_id = pc.prerequisite_id
+    JOIN chain ch ON c.course_id = ch.prerequisite_id
 )
-SELECT * FROM prereq_chain;
+SELECT * FROM chain;
 ```
-
-**Output for example 2:**
 | course_id | course_name | prerequisite_id | level |
-|-----------|--------------|-------------------|-------|
+|---:|---|---:|---:|
 | 5 | Advanced Databases | 3 | 1 |
 | 3 | DBMS | 1 | 2 |
 | 1 | Data Structures | NULL | 3 |
 
-- Row 1 is the anchor (the course we started from).
-- Row 2 comes from the first recursive pass (DBMS, because it's course 5's prerequisite).
-- Row 3 comes from the second recursive pass (Data Structures, because it's course 3's prerequisite).
-- Recursion stops on the third pass because `prerequisite_id` is `NULL` for Data Structures — the JOIN finds nothing more to add.
+**Why:**
+- The anchor gives course 5.
+- Round 2 finds the course whose id equals course 5's `prerequisite_id` → DBMS.
+- Round 3 finds the one after that → Data Structures.
+- Data Structures has `NULL` as its prerequisite, so the join finds nothing and it stops.
 
+> Real uses: org charts (employee → manager → manager's manager), category trees, parts inside parts (bill of materials).
+
+### Example 3 — how deep is each course's chain?
+**Question:** How many levels does each course's prerequisite chain have (counting the course itself)?
 ```sql
--- 3. Prerequisite chain for EVERY course at once (not just one)
-WITH RECURSIVE prereq_chain AS (
-    SELECT course_id, course_name, prerequisite_id, course_id AS root_course, 1 AS level
+WITH RECURSIVE chain AS (
+    SELECT course_id AS root, course_id, prerequisite_id, 1 AS level
     FROM courses
 
     UNION ALL
 
-    SELECT c.course_id, c.course_name, c.prerequisite_id, pc.root_course, pc.level + 1
+    SELECT ch.root, c.course_id, c.prerequisite_id, ch.level + 1
     FROM courses c
-    JOIN prereq_chain pc ON c.course_id = pc.prerequisite_id
+    JOIN chain ch ON c.course_id = ch.prerequisite_id
 )
-SELECT * FROM prereq_chain ORDER BY root_course, level;
+SELECT root AS course_id, MAX(level) AS chain_levels
+FROM chain GROUP BY root ORDER BY root;
 ```
-**Output:** 9 rows total —
-- root_course 1 (Data Structures): just itself, level 1 (no prerequisite).
-- root_course 2 (Digital Electronics): just itself, level 1.
-- root_course 3 (DBMS): DBMS at level 1, Data Structures at level 2.
-- root_course 4 (Robotics): Robotics at level 1, Digital Electronics at level 2.
-- root_course 5 (Advanced Databases): itself at level 1, DBMS at level 2, Data Structures at level 3.
-
-```sql
--- 4. Count how many levels deep each course's prerequisite chain goes
-WITH RECURSIVE depth_calc AS (
-    SELECT course_id, course_name, prerequisite_id, 1 AS depth
-    FROM courses
-
-    UNION ALL
-
-    SELECT c.course_id, c.course_name, c.prerequisite_id, d.depth + 1
-    FROM courses c
-    JOIN depth_calc d ON c.prerequisite_id = d.course_id
-)
-SELECT course_id, MAX(depth) AS chain_depth FROM depth_calc GROUP BY course_id;
-```
-**Output:**
-| course_id | chain_depth |
-|-----------|-----------------|
+| course_id | chain_levels |
+|---:|---:|
 | 1 | 1 |
 | 2 | 1 |
 | 3 | 2 |
 | 4 | 2 |
 | 5 | 3 |
-*(course 5, Advanced Databases, correctly comes out as the deepest at 3 — matching the Advanced Databases → DBMS → Data Structures chain we traced in Example 2. Note this query walks the relationship in the opposite direction from Example 3 — starting from each course and following what depends on it, rather than what it depends on.)*
 
+**Why:** `root` remembers which course we started from. The same walk as Example 2 runs for every course at once.
+
+### Example 4 — 💼 a date list (a "date spine")
+**Question:** Give me one row for each day from 1 to 5 June 2023, even for days with no data.
 ```sql
--- 5. Generate a sequence of dates (a very common real-world recursive CTE use — a "date spine")
-WITH RECURSIVE date_range AS (
+WITH RECURSIVE days AS (
     SELECT DATE('2023-06-01') AS d
     UNION ALL
-    SELECT d + INTERVAL 1 DAY FROM date_range WHERE d < '2023-06-10'
+    SELECT d + INTERVAL 1 DAY FROM days WHERE d < '2023-06-05'
 )
-SELECT * FROM date_range;
+SELECT * FROM days;
 ```
-**Output:** 2023-06-01, 2023-06-02, 2023-06-03, ... through 2023-06-10 (10 rows total).
+**Output:** 2023-06-01, 2023-06-02, 2023-06-03, 2023-06-04, 2023-06-05
+
+**Why:** LEFT JOIN this list to your sales or attendance table to show days with zero activity. A plain `GROUP BY` would skip those days.
+
+### Rules for recursive CTEs
+- The anchor and the recursive part must return the **same number of columns** with matching types.
+- Use `UNION ALL`. It skips the extra duplicate check, and a healthy hierarchy has no duplicates anyway.
+- 🎯 **Always add a stop.** Without one, circular data (A needs B, B needs A) loops until MySQL hits `cte_max_recursion_depth` (default **1000**) and raises an error. Add a limit such as `WHERE level < 10`.
+
+---
+
+## 3. Practice
+
+**Q1.** For students scoring above the class average, show how many courses each is enrolled in (use a CTE).
+**Q2.** Generate the numbers 1 to 10 and keep only the even ones.
+
+<details>
+<summary>Answers</summary>
 
 ```sql
--- 6. Running total using a recursive CTE over a small row set (illustrative — window functions do this better, see File 07)
-WITH RECURSIVE running AS (
-    SELECT student_id, marks, marks AS running_total, 1 AS rn
-    FROM students WHERE student_id = 1
-
-    UNION ALL
-
-    SELECT s.student_id, s.marks, r.running_total + s.marks, r.rn + 1
-    FROM students s
-    JOIN running r ON s.student_id = r.student_id + 1
-    WHERE s.student_id <= 4
+-- Q1 → Aditi 2, Veeraj 1, Sneha 1
+WITH above_avg AS (
+    SELECT student_id, name FROM students
+    WHERE marks > (SELECT AVG(marks) FROM students)
 )
-SELECT * FROM running;
-```
-**Output:**
-| student_id | marks | running_total | rn |
-|---------------|-------|-------------------|----|
-| 1 | 91.50 | 91.50 | 1 |
-| 2 | 78.20 | 169.70 | 2 |
-| 3 | 88.00 | 257.70 | 3 |
-| 4 | 95.75 | 353.45 | 4 |
-*(A working proof-of-concept, but File 07's `SUM(marks) OVER (ORDER BY student_id)` produces the identical running total in one line, without hand-rolling the recursion — that's the "window functions do this better" point being made here.)*
+SELECT a.name, COUNT(e.enroll_id) AS courses
+FROM above_avg a
+LEFT JOIN enrollments e ON a.student_id = e.student_id
+GROUP BY a.student_id, a.name
+ORDER BY a.student_id;
 
-```sql
--- 7. Building a multiplication table (classic recursive CTE practice pattern)
-WITH RECURSIVE mult_table AS (
-    SELECT 1 AS n, 5 AS multiplier, 5 AS result
-    UNION ALL
-    SELECT n + 1, multiplier, (n + 1) * multiplier FROM mult_table WHERE n < 10
+-- Q2 → 2, 4, 6, 8, 10
+WITH RECURSIVE n AS (
+    SELECT 1 AS x UNION ALL SELECT x + 1 FROM n WHERE x < 10
 )
-SELECT * FROM mult_table;
+SELECT x FROM n WHERE x % 2 = 0;
 ```
-**Output:** 10 rows — the 5-times table from 5×1=5 up to 5×10=50 (5, 10, 15, 20, 25, 30, 35, 40, 45, 50).
-
-```sql
--- 8. Guarding against infinite recursion with an explicit level cap (best practice for real code)
-WITH RECURSIVE prereq_chain AS (
-    SELECT course_id, course_name, prerequisite_id, 1 AS level
-    FROM courses WHERE course_name = 'Advanced Databases'
-
-    UNION ALL
-
-    SELECT c.course_id, c.course_name, c.prerequisite_id, pc.level + 1
-    FROM courses c
-    JOIN prereq_chain pc ON c.course_id = pc.prerequisite_id
-    WHERE pc.level < 10   -- safety cap, in case of a circular reference bug in the data
-)
-SELECT * FROM prereq_chain;
-```
-**Output:** identical to Example 2's 3-row result (Advanced Databases → DBMS → Data Structures) — the `level < 10` cap never actually triggers here since the real chain is only 3 levels deep. Its value is purely defensive: if the data ever had a circular reference (course A requiring B requiring A), this cap is what stops the query from erroring out at MySQL's much-larger `cte_max_recursion_depth` limit instead.
-
-### 2.3 Points to remember
-- The anchor and recursive parts must produce the **same number and type of columns**.
-- `UNION ALL` (not `UNION`) is standard here — recursion naturally shouldn't produce duplicate rows in a well-formed hierarchy, and `UNION ALL` avoids the extra de-duplication overhead.
-- MySQL has a safety limit, `cte_max_recursion_depth` (default 1000), that stops runaway recursion — this exists specifically to catch accidental infinite loops (e.g. a circular `prerequisite_id` reference).
-- Always include a stopping condition (`WHERE ... < some_limit`, or a natural NULL/boundary check) — an infinite/circular hierarchy in real data (a data bug) can otherwise spin until it hits the recursion limit and errors out.
-
-### 2.4 Interview questions
-- What are the two parts of a recursive CTE, and what does each do?
-- Why is `UNION ALL` typically used instead of `UNION` in a recursive CTE?
-- What happens if the recursive part never produces a stopping condition (circular data)?
-- Give a real-world use case for a recursive CTE. *(Org charts/manager hierarchies, course prerequisite chains, bill-of-materials/parts-within-parts, generating date/number sequences.)*
+</details>
 
 ---
 
 ## 🧠 Quick Revision
 
-- **CTE (`WITH`)** — named temporary result set, scoped to one query; improves readability over deeply nested subqueries; can reference an earlier CTE in the same block.
-- CTE vs derived table: same lifespan, but CTEs are named upfront and (uniquely) support recursion.
-- CTE vs view: CTE is single-query-only and unstored; a view is permanent and reusable.
-- **Recursive CTE** = anchor query + `UNION ALL` + recursive query referencing itself; stops when the recursive part returns zero new rows.
-- Real uses: hierarchies (prerequisites, org charts), generating number/date sequences, running totals (though window functions are usually a better fit).
-- Always give a recursive CTE a stopping condition — MySQL's `cte_max_recursion_depth` (default 1000) is a safety net, not a substitute for one.
+- **CTE** = `WITH name AS (query)`. A named temporary result for one statement, used to make queries readable.
+- Several CTEs: one `WITH`, separated by commas. A CTE can use earlier ones.
+- **Recursive CTE** = anchor + `UNION ALL` + a part that refers to the CTE itself. It stops when a round adds no new rows.
+- Typical uses: hierarchies (prerequisites, org charts), number and date lists.
+- Always limit recursion (`WHERE level < N`). The default safety cap is `cte_max_recursion_depth = 1000`.
+
+---
+
+## 📝 Interview Q&A
+
+**Q: Why use a CTE instead of a nested subquery?**
+It is named and read top to bottom, like steps in a recipe. A nested subquery has to be read inside-out.
+
+**Q: Can a CTE be reused in another query?**
+No. It exists only for the one statement it belongs to. A view is the reusable version.
+
+**Q: What are the two parts of a recursive CTE?**
+The anchor gives the starting rows. The recursive part refers to the CTE itself and runs again on the previous round's rows until no new rows appear.
+
+**Q: Why `UNION ALL` and not `UNION`?**
+A normal hierarchy has no duplicate rows, so `UNION ALL` avoids the extra de-duplication work.
+
+**Q: What if the data is circular?**
+The recursion never ends on its own. MySQL stops it with an error at `cte_max_recursion_depth` (default 1000). A level cap in the query avoids this.
+
+**Q: Real use case for a recursive CTE?**
+Org charts, category trees, course prerequisites, bill of materials, and generating number or date lists.
 
 ---
 
 ## 📎 Sources
 - MySQL 8.0 Reference Manual — WITH (Common Table Expressions) — https://dev.mysql.com/doc/refman/8.0/en/with.html
-- GeeksforGeeks SQL CTE — https://www.geeksforgeeks.org/cte-in-sql/
-
----
-
-## 📝 Interview Q&A — Answered
-
-**Q: What's the main readability advantage of a CTE over a nested subquery?**
-A: A CTE is named upfront and read top-to-bottom, like a sequence of labeled steps — a deeply nested subquery has to be read inside-out, which gets hard to trace as complexity grows.
-
-**Q: Can a CTE be reused across multiple separate queries?**
-A: No — it only lives for the single statement it's attached to, unlike a VIEW, which is a permanent, reusable schema object.
-
-**Q: Can one CTE reference another CTE defined earlier in the same `WITH` block?**
-A: Yes.
-
-**Q: What are the two parts of a recursive CTE, and what does each do?**
-A: The anchor member seeds the initial result (runs once); the recursive member references the CTE itself and re-runs repeatedly, using the previous iteration's output as input, until it returns zero new rows.
-
-**Q: Why is `UNION ALL` typically used instead of `UNION` in a recursive CTE?**
-A: A well-formed hierarchy naturally shouldn't produce duplicate rows during recursion, so `UNION ALL` avoids the unnecessary de-duplication overhead that plain `UNION` would add.
-
-**Q: What happens if the recursive part never produces a stopping condition (circular data)?**
-A: It keeps recursing until MySQL's `cte_max_recursion_depth` safety limit (default 1000) is hit, at which point it errors out rather than looping forever.
-
-**Q: Give a real-world use case for a recursive CTE.**
-A: Org charts/manager hierarchies, course prerequisite chains, bill-of-materials (parts within parts), or generating a sequence of numbers/dates.
+- GeeksforGeeks CTE in SQL — https://www.geeksforgeeks.org/cte-in-sql/
