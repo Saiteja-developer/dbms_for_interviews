@@ -1,616 +1,334 @@
-# 10 — Advanced SQL
+# 10 — Advanced SQL (UNION, Views, Procedures, Triggers, DCL, TCL)
 
-> DB used: `college_db` (`departments`, `students`, `courses`, `enrollments`).
-> This file closes out the SQL track: UNION, Views, Stored Procedures, Triggers — plus DCL and TCL, deferred here from File 01 as planned.
+> **Database:** `college_db`. All examples run in **MySQL 8.0**.
+> **Format:** every example = **Question → Query → Output → Why**.
+> 🎯 = asked a lot in interviews. 💼 = habit for real jobs.
+> ⚠️ Try the destructive examples (DROP, REVOKE, ROLLBACK) on a **practice copy**, not real data.
 > Sources: MySQL 8.0 Reference Manual, GeeksforGeeks
 
 ---
 
-## 1. UNION and UNION ALL — combining result sets
+## 0. Data used
 
-### 1.1 Syntax
+`students` (7 rows, ids 1–7, after File 07 added Arjun), `departments` (1 CSE, 2 ECE), `courses`, `enrollments` (5 rows).
+
+---
+
+## 1. 🎯 UNION and UNION ALL — stack results on top of each other
+
 ```sql
-SELECT columns FROM table1
-UNION [ALL]
-SELECT columns FROM table2;
+SELECT ...  UNION       SELECT ...   -- stacks and REMOVES duplicates
+SELECT ...  UNION ALL   SELECT ...   -- stacks and KEEPS duplicates (faster)
 ```
-- Both `SELECT`s must return the **same number of columns**, in compatible datatypes — column names in the output come from the first `SELECT`.
+**Rules:** same number of columns, compatible types, column names come from the **first** query.
 
-### 1.2 Examples
-
-> Working data for this section: students Aditi(dept1,91.50,Hyderabad), Rahul(dept2,78.20,Chennai), Veeraj(dept1,88.00,Hyderabad), Sneha(dept1,95.75,Mumbai), Kiran(dept2,60.00,Delhi), Meera(dept1,NULL,Hyderabad); departments 1=CSE, 2=ECE.
-
-**1. Basic UNION — combine two lists, duplicates removed:**
+### Example 1 — the duplicate difference
+**Question:** Combine the department ids from `students` and `courses`. See how the two forms differ.
 ```sql
-SELECT city FROM students
+SELECT department_id FROM students
 UNION
-SELECT department_name FROM departments;
+SELECT department_id FROM courses;                 -- distinct only
 ```
-**Output:** Hyderabad, Chennai, Mumbai, Delhi, CSE, ECE *(6 rows — every value here happens to be unique already, so UNION's de-duplication has nothing to actually remove in this particular case; it would matter if a city name and a department name ever collided.)*
+**Output:** 2 rows (1 and 2)
 
-**2. UNION ALL — same combine, but keeps duplicates:**
 ```sql
 SELECT department_id FROM students
 UNION ALL
-SELECT department_id FROM courses;
+SELECT department_id FROM courses;                 -- everything
 ```
-**Output:** 10 rows total — the 6 students' department_ids (1,2,1,1,2,1) followed by the 4 courses' department_ids (1,2,1,2), with every duplicate value kept since this is `UNION ALL`.
+**Output:** 12 rows (7 from students + 5 from courses)
 
-**3. UNION to merge two filtered subsets into one report:**
-```sql
-SELECT name, 'High Scorer' AS category FROM students WHERE marks > 90
-UNION
-SELECT name, 'Needs Support' AS category FROM students WHERE marks < 65;
-```
-**Output:**
-| name | category |
-|------|-------------|
-| Aditi | High Scorer |
-| Sneha | High Scorer |
-| Kiran | Needs Support |
-*(Meera is excluded from both halves — her NULL marks never satisfies `> 90` or `< 65`.)*
+**Why:** `UNION` has to sort/compare to remove duplicates, which is extra work. Use `UNION ALL` when you know there are no duplicates or you want them.
 
-**4. UNION with ORDER BY at the very end:**
+### Example 2 — 💼 one combined activity list
+**Question:** Make a single log of "student admitted" and "student enrolled" events.
 ```sql
-SELECT name, marks FROM students WHERE department_id = 1
-UNION
-SELECT name, marks FROM students WHERE department_id = 2
-ORDER BY marks DESC;
-```
-**Output:** Sneha (95.75), Aditi (91.50), Veeraj (88.00), Rahul (78.20), Kiran (60.00), Meera (NULL, sorts last in DESC) — all 6 students, sorted once as a single combined result.
-
-**5. UNION of three SELECTs together:**
-```sql
-SELECT name FROM students WHERE city = 'Hyderabad'
-UNION
-SELECT name FROM students WHERE city = 'Chennai'
-UNION
-SELECT name FROM students WHERE city = 'Mumbai';
-```
-**Output:** Aditi, Veeraj, Meera, Rahul, Sneha *(5 rows — everyone except Kiran, who's in Delhi, not covered by any of the three branches)*
-
-**6. Simulating FULL OUTER JOIN — the classic real use of UNION:**
-```sql
-SELECT s.name, e.grade FROM students s LEFT JOIN enrollments e ON s.student_id = e.student_id
-UNION
-SELECT s.name, e.grade FROM students s RIGHT JOIN enrollments e ON s.student_id = e.student_id;
-```
-**Output:** identical to File 04 Section 11's result — Aditi/A, Aditi/A+, Rahul/B, Veeraj/A, Sneha/B+, Kiran/NULL, Meera/NULL (7 rows).
-
-**7. UNION ALL for a combined activity log:**
-```sql
-SELECT student_id, admission_date AS event_date, 'Admission' AS event_type FROM students
+SELECT name AS who, admission_date AS event_date, 'Admission' AS event
+FROM students
 UNION ALL
-SELECT student_id, enrollment_date, 'Enrollment' FROM enrollments;
+SELECT s.name, e.enrollment_date, 'Enrollment'
+FROM enrollments e
+JOIN students s ON e.student_id = s.student_id
+ORDER BY event_date, who;
 ```
-**Output:** 11 rows total — 6 "Admission" events (one per student) plus 5 "Enrollment" events, all stacked together in one combined timeline.
+**Output:** 12 rows: 7 admissions + 5 enrollments, oldest first.
 
-**8. Column aliases come from the FIRST SELECT only:**
-```sql
-SELECT name AS person_name FROM students
-UNION
-SELECT department_name FROM departments;
-```
-**Output:** 8 rows — Aditi, Rahul, Veeraj, Sneha, Kiran, Meera, CSE, ECE — all returned under a single output column literally labeled `person_name`, even for the department-name rows contributed by the second half.
+**Why:** an `ORDER BY` after a `UNION` applies to the **whole** result, so write it once at the very end.
 
-### 1.3 UNION vs UNION ALL vs JOIN
-| | UNION | UNION ALL | JOIN |
-|---|-------|-----------|------|
-| Combines rows... | Vertically (stacks results) | Vertically, keeps duplicates | Horizontally (side by side) |
-| Removes duplicates | Yes | No | N/A |
-| Performance | Slower (dedup pass) | Faster | Depends on indexes |
-| Column requirement | Same count/compatible types | Same count/compatible types | No such requirement |
-
-### 1.4 Interview questions
-- What's the performance difference between UNION and UNION ALL, and why?
-- Can two SELECTs with a different number of columns be UNIONed? *(No — MySQL throws an error.)*
-- Where must ORDER BY go in a query using UNION?
+> **UNION vs JOIN:** `UNION` adds **rows** (stacks tables vertically). `JOIN` adds **columns** (places tables side by side).
 
 ---
 
-## 2. Views — saved, reusable virtual tables
+## 2. 🎯 Views — a saved query that acts like a table
 
-### 2.1 Syntax
 ```sql
-CREATE [OR REPLACE] VIEW view_name AS
-SELECT ...;
-
-DROP VIEW view_name;
-ALTER VIEW view_name AS SELECT ...;   -- redefine an existing view
+CREATE VIEW view_name AS SELECT ...;
 ```
+A view stores **the query**, not the data. Each time you read it, MySQL runs the query on the live tables.
 
-### 2.2 Examples
+**Question:** Give the front desk an easy list of student names with department names, without exposing marks.
 ```sql
--- 1. Basic view — hides a JOIN behind a simple name
-CREATE VIEW student_courses AS
-SELECT s.name, c.course_name, e.grade
+CREATE VIEW student_dept AS
+SELECT s.student_id, s.name, s.city, d.dept_name
 FROM students s
-JOIN enrollments e ON s.student_id = e.student_id
-JOIN courses c ON e.course_id = c.course_id;
+JOIN departments d ON s.department_id = d.department_id;
 
-SELECT * FROM student_courses WHERE grade = 'A';
--- Output: Aditi/Data Structures/A, Veeraj/DBMS/A (2 rows — Aditi's A+ and Rahul's/Sneha's B/B+ don't match grade = 'A' exactly)
-
--- 2. View that pre-aggregates data
-CREATE VIEW department_summary AS
-SELECT department_id, COUNT(*) AS student_count, AVG(marks) AS avg_marks
-FROM students GROUP BY department_id;
-
-SELECT * FROM department_summary WHERE avg_marks > 80;
--- Output: department_id=1, student_count=4, avg_marks=91.75 (dept 2's 69.10 doesn't clear 80)
-
--- 3. View that restricts columns — useful for DCL-style access control (recap File 01/DCL below)
-CREATE VIEW public_student_directory AS
-SELECT name, city, department_id FROM students;   -- marks/email hidden from whoever queries this view
-
--- 4. Updating a view's definition
-CREATE OR REPLACE VIEW student_courses AS
-SELECT s.name, c.course_name, e.grade, e.enrollment_date
-FROM students s
-JOIN enrollments e ON s.student_id = e.student_id
-JOIN courses c ON e.course_id = c.course_id;
-
--- 5. A view built on top of another view
-CREATE VIEW top_grade_courses AS
-SELECT * FROM student_courses WHERE grade IN ('A', 'A+');
-
--- 6. Dropping a view (structure only — the underlying tables/data are untouched)
-DROP VIEW public_student_directory;
-
--- 7. Updatable view — simple views (single table, no aggregation) can be used with INSERT/UPDATE
-CREATE VIEW cse_students AS SELECT * FROM students WHERE department_id = 1;
-UPDATE cse_students SET marks = marks + 1 WHERE name = 'Aditi';   -- actually updates the underlying `students` table
-
--- 8. Checking what a view actually contains
-SHOW CREATE VIEW student_courses;
+SELECT * FROM student_dept WHERE city = 'Hyderabad';
 ```
+**Output:** Aditi (CSE), Veeraj (CSE)
 
-### 2.3 Points to remember
-- A view stores a **query**, not data — every time you `SELECT` from it, MySQL re-runs the underlying query.
-- Views are **not always updatable** — a view with `JOIN`, `GROUP BY`, `DISTINCT`, or aggregate functions generally cannot be used with `INSERT`/`UPDATE`/`DELETE`. A simple single-table view (example 7) usually can be.
-- Common real uses: hiding query complexity from other developers, restricting which columns/rows a user can see (works together with DCL's `GRANT` on the view instead of the base table), and providing a stable interface even if the underlying table structure changes.
+**Why:** the join is written once, and anyone can use `SELECT * FROM student_dept`. If the data in `students` changes, the view shows the new data.
 
-### 2.4 Interview questions
-- Does a view store data, or does it store a query?
-- Why can't a view with GROUP BY be updated directly?
-- Give a real use case for views. *(Access control combined with GRANT, simplifying repeated complex joins, providing a stable API over changing tables.)*
+| Use | Why a view helps |
+|---|---|
+| **Simplify** | Hide a long join behind one name. |
+| **Security** | Show some columns only (no marks, no emails). |
+| **Consistency** | Everyone uses the same business definition. |
+
+Change or remove: `CREATE OR REPLACE VIEW ...` and `DROP VIEW student_dept;`
+> A simple view (one table, no `GROUP BY`/`DISTINCT`) can often be updated through. Complex views are read-only. A view does **not** make a slow query faster (it is not stored result data).
 
 ---
 
-## 3. Stored Procedures — reusable, saved blocks of SQL logic
+## 3. Stored procedures — saved code you call by name
 
-### 3.1 Syntax
 ```sql
-DELIMITER $$
-
-CREATE PROCEDURE procedure_name ([IN|OUT|INOUT] param_name param_type, ...)
+DELIMITER //
+CREATE PROCEDURE name (IN param type, OUT result type)
 BEGIN
-    -- SQL statements here
-END $$
-
+    ... statements ...
+END //
 DELIMITER ;
 
-CALL procedure_name(arguments);
+CALL name(args);
 ```
-- `DELIMITER $$` is needed because a procedure body itself contains semicolons — without changing the delimiter, MySQL would think the procedure ends at the first internal semicolon.
+`DELIMITER //` is needed in the MySQL client so the `;` inside the body does not end the whole command early.
 
-### 3.2 Examples
+### Example 1 — IN parameter
+**Question:** Get every student of a given department with one call.
 ```sql
--- 1. Simple procedure, no parameters — get all high scorers
-DELIMITER $$
-CREATE PROCEDURE get_high_scorers()
+DELIMITER //
+CREATE PROCEDURE get_students_by_dept (IN dept INT)
 BEGIN
-    SELECT name, marks FROM students WHERE marks > 90;
-END $$
+    SELECT name, marks FROM students WHERE department_id = dept ORDER BY name;
+END //
 DELIMITER ;
 
-CALL get_high_scorers();
-
--- 2. Procedure with an IN parameter
-DELIMITER $$
-CREATE PROCEDURE get_students_by_department(IN dept_id INT)
-BEGIN
-    SELECT name, marks FROM students WHERE department_id = dept_id;
-END $$
-DELIMITER ;
-
-CALL get_students_by_department(1);
-
--- 3. Procedure with an OUT parameter — returns a computed value back to the caller
-DELIMITER $$
-CREATE PROCEDURE get_department_average(IN dept_id INT, OUT avg_marks DECIMAL(5,2))
-BEGIN
-    SELECT AVG(marks) INTO avg_marks FROM students WHERE department_id = dept_id;
-END $$
-DELIMITER ;
-
-CALL get_department_average(1, @result);
-SELECT @result;
-
--- 4. Procedure that performs a DML action, not just a SELECT
-DELIMITER $$
-CREATE PROCEDURE add_bonus_marks(IN dept_id INT, IN bonus DECIMAL(5,2))
-BEGIN
-    UPDATE students SET marks = marks + bonus WHERE department_id = dept_id;
-END $$
-DELIMITER ;
-
-CALL add_bonus_marks(2, 5.00);
-
--- 5. Procedure with conditional logic (IF/ELSE)
-DELIMITER $$
-CREATE PROCEDURE classify_student(IN student_marks DECIMAL(5,2), OUT category VARCHAR(20))
-BEGIN
-    IF student_marks >= 90 THEN
-        SET category = 'Excellent';
-    ELSEIF student_marks >= 75 THEN
-        SET category = 'Good';
-    ELSE
-        SET category = 'Needs Improvement';
-    END IF;
-END $$
-DELIMITER ;
-
-CALL classify_student(88, @cat);
-SELECT @cat;
-
--- 6. Procedure using a loop-like construct (WHILE) — rarely needed for basic interview prep, good to recognize
-DELIMITER $$
-CREATE PROCEDURE count_down(IN start_num INT)
-BEGIN
-    DECLARE i INT DEFAULT start_num;
-    WHILE i > 0 DO
-        SELECT i;
-        SET i = i - 1;
-    END WHILE;
-END $$
-DELIMITER ;
-
--- 7. Procedure combining multiple statements — enroll a student and log it as one operation
-DELIMITER $$
-CREATE PROCEDURE enroll_student(IN sid INT, IN cid INT)
-BEGIN
-    INSERT INTO enrollments (student_id, course_id, enrollment_date) VALUES (sid, cid, CURDATE());
-    SELECT 'Enrollment successful' AS status;
-END $$
-DELIMITER ;
-
-CALL enroll_student(2, 4);
-
--- 8. Viewing and removing procedures
-SHOW PROCEDURE STATUS WHERE Db = 'college_db';
-DROP PROCEDURE IF EXISTS get_high_scorers;
+CALL get_students_by_dept(2);
 ```
+**Output:** Arjun 88.00, Kiran 60.00, Meera NULL, Rahul 78.20
 
-### 3.3 Points to remember
-- `IN` — passes a value into the procedure (default, most common).
-- `OUT` — the procedure sets this value, and the caller reads it afterward via `SELECT @variable`.
-- `INOUT` — combines both — the caller passes a value in, the procedure can change it, caller reads the new value.
-- Stored procedures execute **on the database server itself**, which reduces back-and-forth network calls compared to running several separate queries from application code.
+### Example 2 — 🎯 OUT parameter
+**Question:** Get the number of students in a department back in a variable.
+```sql
+DELIMITER //
+CREATE PROCEDURE count_students (IN dept INT, OUT total INT)
+BEGIN
+    SELECT COUNT(*) INTO total FROM students WHERE department_id = dept;
+END //
+DELIMITER ;
 
-### 3.4 Interview questions
-- What's the difference between IN, OUT, and INOUT parameters?
-- Why is `DELIMITER $$` necessary when writing a procedure?
-- What's one real advantage of a stored procedure over running the same logic from application code?
+CALL count_students(1, @n);
+SELECT @n AS students_in_dept1;
+```
+**Output:** 4
+
+**Why:** `IN` sends a value in, `OUT` sends a value back. `@n` is a session variable that holds the answer.
+
+> 💼 **At work:** procedures keep business logic on the database side and cut network round-trips. Many teams prefer logic in application code, so know the trade-off: **fast and secure** versus **harder to version, test and debug**.
 
 ---
 
-## 4. Triggers — code that runs automatically on a table event
+## 4. 🎯 Triggers — code that runs by itself on INSERT / UPDATE / DELETE
 
-### 4.1 Syntax
 ```sql
-DELIMITER $$
-
-CREATE TRIGGER trigger_name
-{BEFORE | AFTER} {INSERT | UPDATE | DELETE} ON table_name
+CREATE TRIGGER name
+{BEFORE | AFTER} {INSERT | UPDATE | DELETE} ON table
 FOR EACH ROW
-BEGIN
-    -- statements; use NEW.column / OLD.column
-END $$
-
-DELIMITER ;
+BEGIN ... END;
 ```
-- `NEW.column` — the incoming/new value (available for INSERT and UPDATE triggers).
-- `OLD.column` — the previous/existing value (available for UPDATE and DELETE triggers).
+Inside the body: `NEW.col` = the new value, `OLD.col` = the old value (`OLD` for UPDATE/DELETE, `NEW` for INSERT/UPDATE).
 
-### 4.2 Examples
+### Example 1 — keep a copy of deleted students
+**Question:** Whenever a student is deleted, save their details in an archive table.
 ```sql
--- 1. BEFORE INSERT — validate/clean data before it's saved
-DELIMITER $$
-CREATE TRIGGER trim_name_before_insert
-BEFORE INSERT ON students
-FOR EACH ROW
-BEGIN
-    SET NEW.name = TRIM(NEW.name);
-END $$
-DELIMITER ;
-
--- 2. AFTER INSERT — log every new student into an audit table
-CREATE TABLE student_audit (
-    audit_id INT PRIMARY KEY AUTO_INCREMENT,
-    student_id INT,
-    action VARCHAR(20),
-    action_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+CREATE TABLE students_archive (
+    student_id INT, name VARCHAR(50), department_id INT, marks DECIMAL(5,2),
+    deleted_at DATETIME
 );
 
-DELIMITER $$
-CREATE TRIGGER log_new_student
-AFTER INSERT ON students
-FOR EACH ROW
-BEGIN
-    INSERT INTO student_audit (student_id, action) VALUES (NEW.student_id, 'INSERTED');
-END $$
-DELIMITER ;
-
--- 3. BEFORE UPDATE — prevent marks from ever being set negative
-DELIMITER $$
-CREATE TRIGGER prevent_negative_marks
-BEFORE UPDATE ON students
-FOR EACH ROW
-BEGIN
-    IF NEW.marks < 0 THEN
-        SET NEW.marks = 0;
-    END IF;
-END $$
-DELIMITER ;
-
--- 4. AFTER UPDATE — log a change, comparing OLD and NEW
-DELIMITER $$
-CREATE TRIGGER log_marks_change
-AFTER UPDATE ON students
-FOR EACH ROW
-BEGIN
-    IF OLD.marks <> NEW.marks THEN
-        INSERT INTO student_audit (student_id, action) VALUES (NEW.student_id, CONCAT('Marks changed from ', OLD.marks, ' to ', NEW.marks));
-    END IF;
-END $$
-DELIMITER ;
-
--- 5. BEFORE DELETE — archive a row before it's removed
-CREATE TABLE students_archive LIKE students;
-
-DELIMITER $$
-CREATE TRIGGER archive_before_delete
+DELIMITER //
+CREATE TRIGGER before_student_delete
 BEFORE DELETE ON students
 FOR EACH ROW
 BEGIN
-    INSERT INTO students_archive SELECT OLD.*;
-END $$
+    INSERT INTO students_archive (student_id, name, department_id, marks, deleted_at)
+    VALUES (OLD.student_id, OLD.name, OLD.department_id, OLD.marks, NOW());
+END //
 DELIMITER ;
+```
+**Why:** list the columns explicitly. `SELECT OLD.*` is **not** valid in MySQL. Now every `DELETE FROM students ...` also leaves a row in `students_archive`.
 
--- 6. AFTER DELETE — log the deletion
-DELIMITER $$
-CREATE TRIGGER log_student_delete
-AFTER DELETE ON students
+### Example 2 — 🎯 audit a change
+**Question:** Log every change to a student's marks (old and new value).
+```sql
+CREATE TABLE marks_audit (student_id INT, old_marks DECIMAL(5,2), new_marks DECIMAL(5,2), changed_at DATETIME);
+
+DELIMITER //
+CREATE TRIGGER after_marks_update
+AFTER UPDATE ON students
 FOR EACH ROW
 BEGIN
-    INSERT INTO student_audit (student_id, action) VALUES (OLD.student_id, 'DELETED');
-END $$
-DELIMITER ;
-
--- 7. Trigger that enforces a business rule across tables (blocking, via a deliberate error)
-DELIMITER $$
-CREATE TRIGGER prevent_overload
-BEFORE INSERT ON enrollments
-FOR EACH ROW
-BEGIN
-    IF (SELECT COUNT(*) FROM enrollments WHERE student_id = NEW.student_id) >= 6 THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Cannot enroll in more than 6 courses';
+    IF NOT (OLD.marks <=> NEW.marks) THEN
+        INSERT INTO marks_audit VALUES (OLD.student_id, OLD.marks, NEW.marks, NOW());
     END IF;
-END $$
+END //
 DELIMITER ;
-
--- 8. Viewing and removing triggers
-SHOW TRIGGERS FROM college_db;
-DROP TRIGGER IF EXISTS log_new_student;
 ```
+**Why:** `<=>` is the NULL-safe "equal" (File 02). A plain `OLD.marks <> NEW.marks` is NULL when either side is NULL, so changes from or to NULL would be missed.
 
-### 4.3 Points to remember
-- `BEFORE` triggers can **modify** the incoming row (via `SET NEW.column = ...`) before it's actually written — useful for validation/cleaning.
-- `AFTER` triggers run once the change has already happened — useful for logging/auditing, since you're reacting to a committed change within the same transaction, not preventing it.
-- A trigger fires **once per row** affected by the statement, not once per statement — a single `UPDATE` touching 100 rows fires an `AFTER UPDATE` trigger 100 times.
-- Overusing triggers can make a system's behavior hard to trace ("hidden" logic that isn't visible in the application code) — a common architecture-discussion point in interviews.
+**BEFORE vs AFTER:** `BEFORE` can fix or validate the new values (`SET NEW.marks = ...`). `AFTER` is used for logging and side effects once the row is saved.
 
-### 4.4 Interview questions
-- Difference between BEFORE and AFTER triggers — when would you use each?
-- Does a trigger fire once per statement or once per row?
-- What are `NEW` and `OLD`, and which trigger types can access each?
-- What's a downside of relying heavily on triggers in a real system?
+> ⚠️ A trigger fires **once per row**, so an `UPDATE` touching 1000 rows runs it 1000 times. It runs silently, which makes it hard to debug. Use triggers sparingly.
 
 ---
 
-## 5. DCL — Data Control Language *(deferred from File 01)*
+## 5. DCL — who is allowed to do what
 
-### 5.1 Syntax
+| Command | What it does |
+|---|---|
+| `CREATE USER` | Makes a database login. |
+| `GRANT` | Gives permissions. |
+| `REVOKE` | Takes permissions back. |
+
 ```sql
-GRANT privilege_type [, privilege_type ...] ON object TO 'user'@'host';
-REVOKE privilege_type [, privilege_type ...] ON object FROM 'user'@'host';
-SHOW GRANTS FOR 'user'@'host';
-FLUSH PRIVILEGES;
+CREATE USER 'report_user'@'localhost' IDENTIFIED BY 'StrongPass#123';  -- 1. create the user first (MySQL 8)
+GRANT SELECT ON college_db.* TO 'report_user'@'localhost';              -- 2. read-only on every table of college_db
+SHOW GRANTS FOR 'report_user'@'localhost';                              -- check
+REVOKE SELECT ON college_db.* FROM 'report_user'@'localhost';           -- take it back
 ```
-
-### 5.2 Examples
-```sql
--- 1. Read-only access to the whole database
-GRANT SELECT ON college_db.* TO 'reporting_user'@'localhost';
-
--- 2. Access restricted to a view, not the base table (ties directly to Section 2 above)
-GRANT SELECT ON college_db.public_student_directory TO 'guest_user'@'localhost';
-
--- 3. Insert/update rights on one table only, no delete (least privilege)
-GRANT INSERT, UPDATE ON college_db.students TO 'teacher'@'localhost';
-
--- 4. Full privileges for an admin account
-GRANT ALL PRIVILEGES ON college_db.* TO 'admin_user'@'localhost';
-
--- 5. Grant EXECUTE rights so a user can call a stored procedure without table access
-GRANT EXECUTE ON PROCEDURE college_db.get_high_scorers TO 'app_user'@'localhost';
-
--- 6. Revoke a specific privilege after a role changes
-REVOKE DELETE ON college_db.enrollments FROM 'registrar'@'localhost';
-
--- 7. Audit what a user currently has access to
-SHOW GRANTS FOR 'teacher'@'localhost';
-
--- 8. Apply changes after directly editing grant tables (rarely needed after plain GRANT/REVOKE)
-FLUSH PRIVILEGES;
-```
-
-### 5.3 Interview questions
-- What is the principle of least privilege, and how does DCL enforce it?
-- Why might you GRANT access to a view instead of the underlying table? *(Restricts visible columns/rows — see Section 2.)*
+**Why:** in MySQL 8 you must run `CREATE USER` first. `GRANT ... IDENTIFIED BY` no longer creates users.
+> 💼 **Least privilege:** give each user only what they need. Reports get `SELECT` only. Apps get `SELECT, INSERT, UPDATE, DELETE`, never `DROP` or `ALL PRIVILEGES`.
 
 ---
 
-## 6. TCL — Transaction Control Language *(deferred from File 01)*
+## 6. 🎯 TCL — transactions (all-or-nothing)
 
-### 6.1 Syntax
-```sql
-START TRANSACTION;   -- or BEGIN;
-SAVEPOINT savepoint_name;
-COMMIT;
-ROLLBACK;
-ROLLBACK TO savepoint_name;
-RELEASE SAVEPOINT savepoint_name;
-```
+| Command | What it does |
+|---|---|
+| `START TRANSACTION` | Begins a group of statements. |
+| `COMMIT` | Saves them permanently. |
+| `ROLLBACK` | Undoes everything since the start. |
+| `SAVEPOINT name` | Marks a point you can return to. |
+| `ROLLBACK TO name` | Undoes back to that point only. |
 
-### 6.2 Examples
+### Example 1 — undo a mistake
+**Question:** Give CSE students +5 marks, check, then change your mind.
 ```sql
--- 1. Basic transaction, committed
 START TRANSACTION;
 UPDATE students SET marks = marks + 5 WHERE department_id = 1;
-COMMIT;
--- Result: 4 rows affected (Aditi, Veeraj, Sneha, Meera — all dept 1); permanent once COMMIT runs
-
--- 2. Rollback on a mistake
-START TRANSACTION;
-DELETE FROM enrollments WHERE course_id = 1;
-ROLLBACK;   -- undoes the delete completely
--- Result: the 2 deleted enrollment rows (Aditi's and Sneha's Data Structures entries) are restored — as if the DELETE never happened
-
--- 3. SAVEPOINT for partial rollback
-START TRANSACTION;
-UPDATE students SET marks = 100 WHERE student_id = 1;
-SAVEPOINT after_first;
-UPDATE students SET marks = 0 WHERE student_id = 2;
-ROLLBACK TO after_first;   -- undoes only the second update
-COMMIT;
--- Result: Aditi's marks = 100 (kept); Rahul's marks = 78.20, unchanged (the marks=0 update was rolled back to the savepoint)
-
--- 4. Multi-step atomic operation, tied to a stored procedure (Section 3) for real reuse
-DELIMITER $$
-CREATE PROCEDURE safe_enroll(IN sid INT, IN cid INT)
-BEGIN
-    START TRANSACTION;
-    INSERT INTO enrollments (student_id, course_id, enrollment_date) VALUES (sid, cid, CURDATE());
-    -- if any later step failed here, ROLLBACK would undo the insert too
-    COMMIT;
-END $$
-DELIMITER ;
-
--- 5. Checking/toggling autocommit
-SELECT @@autocommit;
-SET autocommit = 0;
-UPDATE students SET marks = marks + 1 WHERE student_id = 3;
-COMMIT;
-SET autocommit = 1;
-
--- 6. RELEASE SAVEPOINT — discard a savepoint without rolling back to it
-START TRANSACTION;
-UPDATE students SET marks = marks + 1 WHERE student_id = 1;
-SAVEPOINT sp1;
-UPDATE students SET marks = marks + 1 WHERE student_id = 2;
-RELEASE SAVEPOINT sp1;   -- sp1 is discarded, but the update itself is kept
-COMMIT;
-
--- 7. DDL breaking a transaction mid-way (recap gotcha from File 01)
-START TRANSACTION;
-UPDATE students SET marks = marks + 1 WHERE student_id = 1;
--- ALTER TABLE students ADD test_col INT;  -- would auto-commit everything above, breaking later ROLLBACK
-COMMIT;
-
--- 8. A trigger firing inside a transaction — if the outer transaction rolls back, the trigger's effects roll back too
-START TRANSACTION;
-DELETE FROM students WHERE student_id = 6;   -- fires the archive/log triggers from Section 4
-ROLLBACK;   -- the delete AND everything the triggers did are both undone
+SELECT name, marks FROM students WHERE department_id = 1;   -- check the result
+ROLLBACK;                                                   -- changed my mind: nothing is saved
 ```
+**Output of the UPDATE:** `Rows matched: 4  Changed: 3`
 
-### 6.3 Interview questions
-- What's the difference between COMMIT and SAVEPOINT?
-- Does TRUNCATE respect ROLLBACK? *(No — it's DDL, auto-commits.)*
-- If a trigger's actions happen inside a transaction that later rolls back, are the trigger's changes undone too? *(Yes.)*
+**Why:** 4 rows matched, but only 3 changed. Meera's marks are NULL, and `NULL + 5` is still NULL. After `ROLLBACK`, every value is back to what it was. Use `COMMIT` instead to keep the change.
+
+### Example 2 — SAVEPOINT
+**Question:** Make two changes, but undo only the second one.
+```sql
+START TRANSACTION;
+UPDATE students SET marks = marks + 1 WHERE student_id = 1;   -- step 1
+SAVEPOINT after_step1;
+UPDATE students SET marks = marks + 1 WHERE student_id = 2;   -- step 2
+ROLLBACK TO after_step1;                                      -- undo step 2 only
+COMMIT;                                                       -- saves step 1
+```
+**Result:** Aditi's marks are +1, Rahul's are unchanged.
+
+### 🎯 ACID, in one line each
+| Letter | Meaning |
+|---|---|
+| **A**tomicity | All statements succeed or none do. |
+| **C**onsistency | The database moves from one valid state to another. |
+| **I**solation | Transactions running together do not see each other's half-done work. |
+| **D**urability | A committed change survives a crash. |
+
+> MySQL's default engine **InnoDB** supports transactions. The old MyISAM engine does not.
+> **Autocommit:** by default each single statement commits by itself. `START TRANSACTION` pauses that until `COMMIT` / `ROLLBACK`.
+> DDL such as `CREATE`, `DROP`, `ALTER` **commits automatically** and cannot be rolled back.
+
+---
+
+## 7. Practice
+
+**Q1.** List every city that appears in `students`, with each city once, followed by the string `'Campus'` as a final row. (Use UNION.)
+**Q2.** Create a view of students with marks above 85 (name, marks only).
+**Q3.** In a transaction, delete the student with id 7, check, and undo it.
+
+<details>
+<summary>Answers</summary>
+
+```sql
+-- Q1
+SELECT city FROM students
+UNION
+SELECT 'Campus';
+
+-- Q2 → Aditi, Veeraj, Sneha, Arjun
+CREATE VIEW top_students AS
+SELECT name, marks FROM students WHERE marks > 85;
+
+-- Q3
+START TRANSACTION;
+DELETE FROM students WHERE student_id = 7;
+SELECT COUNT(*) FROM students;     -- one fewer
+ROLLBACK;                          -- Arjun is back
+```
+</details>
 
 ---
 
 ## 🧠 Quick Revision
 
-- **UNION** removes duplicates (slower); **UNION ALL** keeps them (faster) — both need matching column counts/types; `ORDER BY` goes once, at the end.
-- **Views** store a query, not data; simple single-table views are updatable, JOIN/GROUP BY views generally aren't.
-- **Stored Procedures** — `IN`/`OUT`/`INOUT` parameters; run server-side; use `DELIMITER $$` while defining.
-- **Triggers** — `BEFORE` can modify `NEW.column`; `AFTER` is for logging/auditing; fire once **per row**, not per statement.
-- **DCL** — `GRANT`/`REVOKE`; can target a view instead of a base table for finer access control.
-- **TCL** — `START TRANSACTION` / `COMMIT` / `ROLLBACK` / `SAVEPOINT`; only meaningful on InnoDB; DDL mid-transaction auto-commits everything before it; a rolled-back transaction undoes trigger side-effects too.
+- **UNION** removes duplicates. **UNION ALL** keeps them and is faster. Same column count, one `ORDER BY` at the end.
+- **View** = saved `SELECT`. Simplifies queries and limits what users see. It does not store data or speed things up.
+- **Procedure** = saved code with `IN`/`OUT` parameters, run with `CALL`.
+- **Trigger** = code that runs automatically per row on INSERT/UPDATE/DELETE. `NEW` and `OLD` hold the values. Use `<=>` for NULL-safe checks.
+- **DCL:** `CREATE USER` → `GRANT` → `REVOKE`. Give the least privilege needed.
+- **TCL:** `START TRANSACTION` → `COMMIT` or `ROLLBACK`. `SAVEPOINT` for partial undo. DDL auto-commits.
+- **ACID** = Atomicity, Consistency, Isolation, Durability.
+
+---
+
+## 📝 Interview Q&A
+
+**Q: UNION vs UNION ALL?**
+`UNION` removes duplicate rows and does extra work to do it. `UNION ALL` keeps every row and is faster.
+
+**Q: What is a view, and does it store data?**
+A saved query. It stores no data, and each read runs the query on the live tables.
+
+**Q: Why use a view?**
+To simplify a complex query, to hide sensitive columns, and to give everyone one shared definition.
+
+**Q: Procedure vs function?**
+A procedure is called with `CALL` and can return many results through `OUT` parameters. A function is used inside a query and returns one value.
+
+**Q: What is a trigger and what are `OLD` and `NEW`?**
+Code that fires automatically on a table change. `OLD` is the row before the change and `NEW` is the row after it.
+
+**Q: What is a transaction, and what are ACID properties?**
+A group of statements that succeed or fail as one unit. ACID stands for Atomicity, Consistency, Isolation and Durability.
+
+**Q: What is the difference between COMMIT and ROLLBACK?**
+`COMMIT` saves all changes made in the transaction permanently. `ROLLBACK` undoes them.
+
+**Q: Can you roll back a `DROP TABLE`?**
+No. DDL statements commit implicitly in MySQL.
 
 ---
 
 ## 📎 Sources
-- MySQL 8.0 Reference Manual — https://dev.mysql.com/doc/refman/8.0/en/
-- GeeksforGeeks — Views / Stored Procedures / Triggers — https://www.geeksforgeeks.org/sql-tutorial/
-
----
-
-## 📝 Interview Q&A — Answered
-
-**Q: What's the performance difference between UNION and UNION ALL, and why?**
-A: UNION is slower — it runs an extra pass to remove duplicate rows across the combined results. UNION ALL skips that pass and simply concatenates everything, so it's faster.
-
-**Q: Can two SELECTs with a different number of columns be UNIONed?**
-A: No — MySQL throws an error; both SELECTs must return the same number of columns, in compatible types.
-
-**Q: Where must ORDER BY go in a query using UNION?**
-A: Only once, at the very end of the entire combined query — it applies to the whole unioned result set, not to either SELECT individually.
-
-**Q: Does a view store data, or does it store a query?**
-A: A query — every time you `SELECT` from a view, MySQL re-runs the underlying query against the live base tables.
-
-**Q: Why can't a view with GROUP BY be updated directly?**
-A: MySQL can't unambiguously map an aggregated/grouped output row back to a single underlying source row to apply the update to.
-
-**Q: Give a real use case for views.**
-A: Restricting which columns/rows a user can see (combined with `GRANT` on the view instead of the base table), simplifying a repeated complex JOIN, or providing a stable interface even if the underlying tables change.
-
-**Q: What's the difference between IN, OUT, and INOUT parameters?**
-A: `IN` passes a value into the procedure (the default). `OUT` lets the procedure set a value that the caller reads afterward. `INOUT` does both — the caller passes a value in, the procedure can modify it, and the caller reads the updated value back.
-
-**Q: Why is `DELIMITER $$` necessary when writing a procedure?**
-A: A procedure's body contains semicolons internally; without temporarily changing the statement delimiter, MySQL would think the `CREATE PROCEDURE` statement ends at the very first internal semicolon.
-
-**Q: What's one real advantage of a stored procedure over running the same logic from application code?**
-A: It executes server-side, cutting down the network round trips needed for multi-step logic compared to issuing several separate queries from the application.
-
-**Q: Difference between BEFORE and AFTER triggers — when would you use each?**
-A: BEFORE triggers can modify the incoming row (via `NEW.column`) before it's written — used for validation/cleaning. AFTER triggers run once the change is already applied — used for logging/auditing.
-
-**Q: Does a trigger fire once per statement or once per row?**
-A: Once per row affected — a single UPDATE touching 100 rows fires an AFTER UPDATE trigger 100 times.
-
-**Q: What are `NEW` and `OLD`, and which trigger types can access each?**
-A: `NEW` is the incoming/new row value, available in INSERT and UPDATE triggers. `OLD` is the previous/existing value, available in UPDATE and DELETE triggers.
-
-**Q: What's a downside of relying heavily on triggers in a real system?**
-A: The logic becomes "hidden" — not visible in the application code — making the system's overall behavior harder to trace and debug.
-
-**Q: What is the principle of least privilege, and how does DCL enforce it?**
-A: Grant a user only the minimum privileges needed to do their job, nothing more. `GRANT`/`REVOKE` let you tune access precisely — per database, table, or even column/procedure.
-
-**Q: Why might you GRANT access to a view instead of the underlying table?**
-A: It restricts which columns/rows are visible — e.g. hiding `marks`/`email` from a directory view while still allowing name/city to be queried.
-
-**Q: What's the difference between COMMIT and SAVEPOINT?**
-A: COMMIT permanently ends the transaction, making all its changes final. SAVEPOINT marks an intermediate point within an ongoing transaction that you can roll back to without ending or losing the whole transaction.
-
-**Q: Does TRUNCATE respect ROLLBACK?**
-A: No — it's DDL, which auto-commits, so it generally can't be undone with ROLLBACK.
-
-**Q: If a trigger's actions happen inside a transaction that later rolls back, are the trigger's changes undone too?**
-A: Yes — the trigger's effects are part of the same transaction, so a ROLLBACK undoes both the original statement and anything the trigger did.
+- MySQL 8.0 Reference Manual — UNION, CREATE VIEW, CREATE PROCEDURE, CREATE TRIGGER, GRANT, START TRANSACTION — https://dev.mysql.com/doc/refman/8.0/en/
+- GeeksforGeeks SQL Tutorial — https://www.geeksforgeeks.org/sql-tutorial/
