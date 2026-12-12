@@ -1,526 +1,522 @@
 # 02 — Filtering & Operators
 
-> DB used: `college_db` (`departments`, `students`), continuing from File 01.
-> We extend `students` with two more columns here so LIKE/REGEXP/BETWEEN have realistic data to filter on.
-> Every example below is numbered, and its exact output (computed against the working data in Section 0) is shown right after it — so you can check your own understanding against a real result, not just the query text.
+> **Database:** `college_db` (`departments`, `students`), continuing from File 01.
+> **How to read this file:** every example has the same 4 parts:
+> 1. **Question** — what we want, in plain English
+> 2. **Query** — the SQL that answers it
+> 3. **Output** — the exact rows returned (checked by running every query on the data in Section 0)
+> 4. **Why** — one line on how the answer comes out
+>
+> Hard topics (NULL, precedence, NOT IN, CASE) get more examples. Easy topics get fewer.
 > Sources: MySQL 8.0 Reference Manual, GeeksforGeeks
 
 ---
 
-## 0. Extending the schema for this file
+## 0. Setup — the data used everywhere in this file
+
+We add two columns to `students` so that LIKE, REGEXP and BETWEEN have something to filter.
 
 ```sql
 ALTER TABLE students ADD email VARCHAR(100);
 ALTER TABLE students ADD admission_date DATE;
-```
 
-```sql
-UPDATE students SET email = 'aditi@college.edu', admission_date = '2023-06-01' WHERE student_id = 1;
-UPDATE students SET email = 'rahul@college.edu', admission_date = '2023-06-03' WHERE student_id = 2;
+UPDATE students SET email = 'aditi@college.edu',  admission_date = '2023-06-01' WHERE student_id = 1;
+UPDATE students SET email = 'rahul@college.edu',  admission_date = '2023-06-03' WHERE student_id = 2;
 UPDATE students SET email = 'veeraj@college.edu', admission_date = '2022-06-05' WHERE student_id = 3;
 
 INSERT INTO students (name, age, department_id, marks, city, email, admission_date)
 VALUES
-  ('Sneha', 17, 1, 95.75, 'Mumbai', 'sneha@college.edu', '2023-06-01'),
-  ('Kiran', 16, 2, 60.00, 'Delhi',  'kiran@gmail.com',   '2023-07-10'),
-  ('Meera', NULL, 1, NULL, 'Hyderabad', NULL, '2023-06-01');
+  ('Sneha', 17, 1, 95.75, 'Mumbai',    'sneha@college.edu', '2023-06-01'),
+  ('Kiran', 16, 2, 60.00, 'Delhi',     'kiran@gmail.com',   '2023-07-10'),
+  ('Meera', NULL, 1, NULL, 'Hyderabad', NULL,                '2023-06-01');
 ```
 
-**Working data for this entire file** — every output below is computed directly from this table:
+**The table (6 rows):**
 
 | student_id | name | age | department_id | marks | city | email | admission_date |
-|-----------:|------|----|----------------|-------|------|-------|-----------------|
+|---:|---|---|---:|---:|---|---|---|
 | 1 | Aditi | 17 | 1 | 91.50 | Hyderabad | aditi@college.edu | 2023-06-01 |
 | 2 | Rahul | 16 | 2 | 78.20 | Chennai | rahul@college.edu | 2023-06-03 |
 | 3 | Veeraj | 18 | 1 | 88.00 | Hyderabad | veeraj@college.edu | 2022-06-05 |
 | 4 | Sneha | 17 | 1 | 95.75 | Mumbai | sneha@college.edu | 2023-06-01 |
 | 5 | Kiran | 16 | 2 | 60.00 | Delhi | kiran@gmail.com | 2023-07-10 |
-| 6 | Meera | NULL | 1 | NULL | Hyderabad | NULL | 2023-06-01 |
+| 6 | Meera | **NULL** | 1 | **NULL** | Hyderabad | **NULL** | 2023-06-01 |
 
 `departments`: (1, CSE), (2, ECE)
 
 ---
 
-## 1. Logical Operators — AND, OR, NOT
+## The one rule that explains Meera (read this first)
 
-### 1.1 Syntax
+**Meera is on purpose.** Her `age`, `marks` and `email` are `NULL`. Watch what happens to her in every section.
+
+- `NULL` means **"unknown"**. It is not 0 and not an empty string.
+- Any comparison with an unknown value gives **UNKNOWN**, not TRUE or FALSE. Example: `NULL > 85` is UNKNOWN.
+- `WHERE` keeps a row **only if the condition is TRUE**. UNKNOWN rows are dropped, just like FALSE rows.
+
+How AND, OR, NOT behave with UNKNOWN:
+
+| Expression | Result | Reason |
+|---|---|---|
+| `TRUE AND UNKNOWN` | UNKNOWN | one side is not sure, so the whole thing is not sure |
+| `FALSE AND UNKNOWN` | FALSE | AND is already false, so the unknown side does not matter |
+| `TRUE OR UNKNOWN` | TRUE | OR is already true, so the unknown side does not matter |
+| `FALSE OR UNKNOWN` | UNKNOWN | the unknown side could still decide the result |
+| `NOT UNKNOWN` | UNKNOWN | the opposite of "not sure" is still "not sure" |
+
+---
+
+## 1. AND, OR, NOT — combining conditions
+
+**Idea:** `AND` = both must be true. `OR` = at least one must be true. `NOT` = flip true and false.
+
 ```sql
 SELECT columns FROM table_name WHERE condition1 AND condition2;
-SELECT columns FROM table_name WHERE condition1 OR condition2;
+SELECT columns FROM table_name WHERE condition1 OR  condition2;
 SELECT columns FROM table_name WHERE NOT condition;
 ```
 
-### 1.2 Examples
-
-**Example 1 — both conditions must be true:**
+### Example 1 — AND
+**Question:** Which CSE students (department 1) scored above 85?
 ```sql
 SELECT name, marks FROM students WHERE department_id = 1 AND marks > 85;
 ```
-**Output:**
 | name | marks |
-|------|-------|
+|---|---|
 | Aditi | 91.50 |
 | Veeraj | 88.00 |
 | Sneha | 95.75 |
-*(Meera is dept 1 too, but her `marks` is NULL, and `NULL > 85` is unknown, not TRUE — so she's excluded.)*
 
-**Example 2 — either condition can be true:**
+**Why:** Meera is in CSE too, but `NULL > 85` is UNKNOWN, so `TRUE AND UNKNOWN` drops her.
+
+### Example 2 — OR
+**Question:** Which students live in Delhi or Chennai?
 ```sql
 SELECT name, city FROM students WHERE city = 'Delhi' OR city = 'Chennai';
 ```
-**Output:**
 | name | city |
-|------|------|
+|---|---|
 | Rahul | Chennai |
 | Kiran | Delhi |
 
-**Example 3 — negation:**
+**Why:** a row stays if either city check is true. (Example 1 in Section 2 shows a shorter way to write this with `IN`.)
+
+### Example 3 — NOT
+**Question:** Which students are NOT in ECE (department 2)?
 ```sql
 SELECT name FROM students WHERE NOT department_id = 2;
 ```
-**Output:** Aditi, Veeraj, Sneha, Meera *(everyone NOT in department 2, i.e. everyone in department 1)*
+**Output:** Aditi, Veeraj, Sneha, Meera
 
-**Example 4 — combining all three:**
+**Why:** `NOT` flips the check. Same as `department_id <> 2`.
+
+### Example 4 — the precedence trap (the most important one in this section)
+**Question:** Which students from ECE **or** CSE scored above 90?
+
+**Wrong attempt** — no brackets:
 ```sql
-SELECT name, marks FROM students
-WHERE department_id = 1 AND (marks > 90 OR city = 'Hyderabad');
+SELECT name FROM students
+WHERE department_id = 2 OR department_id = 1 AND marks > 90;
 ```
-**Output:**
-| name | marks |
-|------|-------|
-| Aditi | 91.50 |
-| Veeraj | 88.00 |
-| Sneha | 95.75 |
-| Meera | NULL |
-*(Meera qualifies through `city = 'Hyderabad'` being TRUE, even though `marks > 90` is unknown for her — one TRUE side is enough for OR.)*
+**Output:** Aditi, Rahul, Sneha, Kiran  ← Rahul (78.20) and Kiran (60.00) should NOT be here.
 
-**Example 5 — NOT with a more complex condition:**
+**Why it went wrong:** `AND` is done before `OR`, so MySQL read it as
+`department_id = 2  OR  (department_id = 1 AND marks > 90)`. Every ECE student passes automatically.
+
+**Correct** — brackets say what we mean:
+```sql
+SELECT name FROM students
+WHERE (department_id = 2 OR department_id = 1) AND marks > 90;
+```
+**Output:** Aditi, Sneha
+
+### Example 5 — NOT with brackets, and the NULL surprise
+**Question:** Which students are NOT "CSE students with marks above 80"?
 ```sql
 SELECT name FROM students WHERE NOT (marks > 80 AND department_id = 1);
 ```
 **Output:** Rahul, Kiran
-*(Aditi/Veeraj/Sneha are excluded because the inner condition IS true for them, so NOT makes it false. Meera is also excluded — her inner condition evaluates to NULL, and NOT NULL is still NULL, not TRUE.)*
 
-**Example 6 — three ANDs chained:**
-```sql
-SELECT name FROM students
-WHERE department_id = 1 AND marks > 80 AND city = 'Hyderabad';
-```
-**Output:** Aditi, Veeraj
-*(Sneha fails on city = Mumbai; Meera fails on marks being NULL.)*
+**Why:**
+- Aditi, Veeraj, Sneha: the inside is TRUE, so `NOT` makes it FALSE. Dropped.
+- Rahul, Kiran: the inside is FALSE, so `NOT` makes it TRUE. Kept.
+- Meera: inside is `UNKNOWN AND TRUE = UNKNOWN`, and `NOT UNKNOWN` is still UNKNOWN. Dropped, even though she is not "a CSE student with marks above 80".
 
-**Example 7 — mixing AND/OR across three conditions:**
-```sql
-SELECT name FROM students
-WHERE (department_id = 1 OR department_id = 2) AND marks IS NOT NULL;
-```
-**Output:** Aditi, Rahul, Veeraj, Sneha, Kiran *(everyone except Meera, whose marks is NULL)*
-
-### 1.3 Operator precedence — the classic gotcha
-- `NOT` binds tightest, then `AND`, then `OR` binds loosest.
-- `WHERE department_id = 1 OR department_id = 2 AND marks > 90` really means `WHERE department_id = 1 OR (department_id = 2 AND marks > 90)` — **not** what most people expect at first glance.
-- **Always use parentheses** when mixing AND/OR in real queries — Example 4 and Example 7 above both rely on explicit parentheses for exactly this reason; don't rely on memorized precedence.
-
-### 1.4 Interview questions
-- What is operator precedence between AND, OR, NOT?
-- Rewrite `WHERE a = 1 OR a = 2 AND b > 5` to make the intended logic explicit.
+### Rules to remember
+- Order: `NOT` first, then `AND`, then `OR`.
+- **Always use brackets** when you mix `AND` and `OR`. Do not rely on memory.
 
 ---
 
 ## 2. IN and NOT IN — matching against a list
 
-### 2.1 Syntax
+**Idea:** `IN (a, b, c)` is a short way to write `= a OR = b OR = c`.
+
 ```sql
 SELECT columns FROM table_name WHERE column IN (value1, value2, ...);
 SELECT columns FROM table_name WHERE column NOT IN (value1, value2, ...);
 SELECT columns FROM table_name WHERE column IN (SELECT column FROM other_table WHERE condition);
 ```
 
-### 2.2 Examples
-
-**Example 1 — instead of `city = 'Delhi' OR city = 'Chennai' OR city = 'Mumbai'`:**
+### Example 1 — IN
+**Question:** Which students live in Delhi, Chennai or Mumbai?
 ```sql
 SELECT name, city FROM students WHERE city IN ('Delhi', 'Chennai', 'Mumbai');
 ```
-**Output:**
 | name | city |
-|------|------|
+|---|---|
 | Rahul | Chennai |
 | Sneha | Mumbai |
 | Kiran | Delhi |
 
-**Example 2 — excluding specific values:**
+**Why:** same as three `OR` checks, but shorter and easier to read.
+
+### Example 2 — NOT IN
+**Question:** Which students do NOT live in Hyderabad or Delhi?
 ```sql
 SELECT name, city FROM students WHERE city NOT IN ('Hyderabad', 'Delhi');
 ```
-**Output:**
 | name | city |
-|------|------|
+|---|---|
 | Rahul | Chennai |
 | Sneha | Mumbai |
-*(Everyone in Hyderabad — Aditi, Veeraj, Meera — and Kiran in Delhi are excluded.)*
 
-**Example 3 — IN with numbers:**
-```sql
-SELECT name FROM students WHERE department_id IN (1, 2);
-```
-**Output:** Aditi, Rahul, Veeraj, Sneha, Kiran, Meera *(all 6 rows — every student is in dept 1 or 2)*
-
-**Example 4 — IN driven by a subquery (a list built dynamically):**
+### Example 3 — IN with a subquery (a list built by another query)
+**Question:** Which students are in the CSE department? (We know the name, not the id.)
 ```sql
 SELECT name FROM students
 WHERE department_id IN (SELECT department_id FROM departments WHERE department_name = 'CSE');
 ```
 **Output:** Aditi, Veeraj, Sneha, Meera
-*(The subquery resolves to `department_id = 1` since that's CSE — this is just the dept-1 students.)*
 
-### 2.3 Gotcha — NOT IN with NULLs (very common interview trap)
+**Why:** the inner query returns `1`, so this becomes `department_id IN (1)`.
 
-**Example 5:**
+### Example 4 — the NOT IN + NULL trap (a very common interview question)
+**Question:** Which students are NOT in department 1? (Expected answer: Rahul, Kiran.)
+
+First, with a clean list:
 ```sql
--- If the list itself contains a NULL, this returns ZERO rows —
--- not "students not in departments 1 or 2" as you'd expect.
-SELECT name FROM students WHERE department_id NOT IN (1, 2, NULL);
+SELECT name FROM students WHERE department_id NOT IN (1);
 ```
-**Output:** *(0 rows — empty result set, even though every student's `department_id` is genuinely 1 or 2 and none of them are literally NULL)*
-- `NOT IN` internally compares against every item using `<>`; comparing anything to `NULL` gives `UNKNOWN`, not `TRUE`, which silently breaks the whole condition for every row.
-- Safer alternative when NULLs might be present: use `NOT EXISTS` (covered in the Subqueries file) instead of `NOT IN`.
+**Output:** Rahul, Kiran  ✔
 
-### 2.4 Interview questions
-- Why can `NOT IN` silently return zero rows if the list contains a NULL? *(See Example 5 above.)*
-- How is `IN (...)` different from chaining multiple `OR` conditions? *(Same result, cleaner syntax — and MySQL can optimize IN better in many cases.)*
+Now the same query, but the list also contains a `NULL`:
+```sql
+SELECT name FROM students WHERE department_id NOT IN (1, NULL);
+```
+**Output:** *(0 rows)* ✘
+
+**Why:** for Rahul, `NOT IN (1, NULL)` means `2 <> 1 AND 2 <> NULL`. That is `TRUE AND UNKNOWN = UNKNOWN`, so he is dropped. **One NULL in the list kills every row.**
+
+**Where this happens in real life:** `NOT IN (SELECT some_column ...)` where that column has even one NULL.
+**Fix:** use `NOT EXISTS` (covered in the Subqueries file), or add `WHERE some_column IS NOT NULL` inside the subquery.
 
 ---
 
-## 3. BETWEEN and NOT BETWEEN — range filtering
+## 3. BETWEEN — range filtering
 
-### 3.1 Syntax
+**Idea:** `BETWEEN a AND b` means "from a to b, **including both a and b**".
+
 ```sql
 SELECT columns FROM table_name WHERE column BETWEEN value1 AND value2;
 SELECT columns FROM table_name WHERE column NOT BETWEEN value1 AND value2;
 ```
 
-### 3.2 Examples
-
-**Example 1 — numeric range (both endpoints INCLUDED):**
+### Example 1 — numbers
+**Question:** Which students scored from 70 to 90?
 ```sql
 SELECT name, marks FROM students WHERE marks BETWEEN 70 AND 90;
 ```
-**Output:**
 | name | marks |
-|------|-------|
+|---|---|
 | Rahul | 78.20 |
 | Veeraj | 88.00 |
 
-**Example 2 — same thing written with comparison operators, for comparison:**
-```sql
-SELECT name, marks FROM students WHERE marks >= 70 AND marks <= 90;
-```
-**Output:** identical to Example 1 — Rahul (78.20), Veeraj (88.00). This is exactly what BETWEEN expands to internally.
+**Why:** it is a shortcut for `marks >= 70 AND marks <= 90`.
 
-**Example 3 — date range, students admitted in June 2023:**
+### Example 2 — proving both ends are included
+**Question:** Which students scored from 60 to 78.20? (Kiran has exactly 60.00 and Rahul has exactly 78.20.)
+```sql
+SELECT name, marks FROM students WHERE marks BETWEEN 60 AND 78.20;
+```
+| name | marks |
+|---|---|
+| Rahul | 78.20 |
+| Kiran | 60.00 |
+
+**Why:** both boundary values are inside the range.
+
+### Example 3 — dates
+**Question:** Who was admitted in June 2023?
 ```sql
 SELECT name, admission_date FROM students
 WHERE admission_date BETWEEN '2023-06-01' AND '2023-06-30';
 ```
-**Output:**
 | name | admission_date |
-|------|------------------|
+|---|---|
 | Aditi | 2023-06-01 |
 | Rahul | 2023-06-03 |
 | Sneha | 2023-06-01 |
 | Meera | 2023-06-01 |
-*(Veeraj is excluded — admitted 2022-06-05, a year too early. Kiran is excluded — admitted 2023-07-10, in July.)*
 
-**Example 4 — NOT BETWEEN, students outside the "average" band:**
+**Why:** Veeraj (2022) is a year early. Kiran (July 2023) is a month late.
+
+> **Real-life tip:** this works here because `admission_date` is a `DATE`. For a `DATETIME` column, `BETWEEN ... AND '2023-06-30'` stops at midnight and misses the rest of June 30. Safer: `>= '2023-06-01' AND < '2023-07-01'`.
+
+### Example 4 — NOT BETWEEN
+**Question:** Which students are outside the 70–90 band?
 ```sql
 SELECT name, marks FROM students WHERE marks NOT BETWEEN 70 AND 90;
 ```
-**Output:**
 | name | marks |
-|------|-------|
+|---|---|
 | Aditi | 91.50 |
 | Sneha | 95.75 |
 | Kiran | 60.00 |
-*(Meera is excluded too — `NULL NOT BETWEEN ...` is unknown, not TRUE, same NULL logic as everywhere else.)*
 
-**Example 5 — BETWEEN on an ID range:**
-```sql
-SELECT name FROM students WHERE student_id BETWEEN 2 AND 4;
-```
-**Output:** Rahul, Veeraj, Sneha *(student_id 2, 3, 4)*
+**Why:** Meera is missing because `NULL NOT BETWEEN 70 AND 90` is UNKNOWN.
 
-### 3.3 Points to remember
-- BETWEEN is **inclusive** on both ends — Example 1 includes both 70 and 90 as valid boundary values, though no row happens to land exactly on them here.
-- Works on numbers (Examples 1-2), dates (Example 3), and even strings (alphabetical range) — e.g. `WHERE name BETWEEN 'A' AND 'M'`.
-- `value1` must be less than or equal to `value2`; if reversed (`BETWEEN 90 AND 70`), it silently returns zero rows instead of erroring.
-
-### 3.4 Interview questions
-- Is BETWEEN inclusive or exclusive of its endpoints?
-- What happens if you write `BETWEEN 90 AND 70` (values reversed)?
+### Rules to remember
+- Both ends are included.
+- Reversed bounds give **no error and no rows**: `marks BETWEEN 90 AND 70` returns an empty result. Always write the smaller value first.
+- Works on numbers, dates and text (`name BETWEEN 'A' AND 'M'`).
 
 ---
 
-## 4. LIKE and NOT LIKE — pattern matching
+## 4. LIKE — pattern matching on text
 
-### 4.1 Syntax
+**Idea:** search for text that "looks like" a pattern. Two special symbols:
+
+| Symbol | Meaning | Example |
+|---|---|---|
+| `%` | any number of characters (even zero) | `'A%'` = starts with A |
+| `_` | exactly one character | `'R____'` = R + 4 more = 5 letters |
+
 ```sql
 SELECT columns FROM table_name WHERE column LIKE 'pattern';
 SELECT columns FROM table_name WHERE column NOT LIKE 'pattern';
 ```
 
-### 4.2 Wildcards
-| Wildcard | Meaning |
-|----------|---------|
-| `%` | Any sequence of zero or more characters |
-| `_` | Exactly one character |
-
-### 4.3 Examples
-
-**Example 1 — starts with 'A':**
+### Example 1 — starts with
+**Question:** Which names start with A?
 ```sql
 SELECT name FROM students WHERE name LIKE 'A%';
 ```
 **Output:** Aditi
 
-**Example 2 — ends with 'a':**
+### Example 2 — ends with
+**Question:** Which names end with the letter a?
 ```sql
 SELECT name FROM students WHERE name LIKE '%a';
 ```
-**Output:** Sneha, Meera *(both names literally end in the letter "a" — note this is stricter than "ends in a vowel," which Section 5's REGEXP example covers)*
+**Output:** Sneha, Meera
 
-**Example 3 — contains 'ee' anywhere:**
+**Why:** Aditi ends with **i**, so she does not match. Only the letter `a` counts here (Section 5 shows how to match "any vowel").
+
+### Example 3 — contains
+**Question:** Which names contain "ee" anywhere?
 ```sql
 SELECT name FROM students WHERE name LIKE '%ee%';
 ```
-**Output:** Meera *("M-**ee**-ra" is the only name containing "ee")*
+**Output:** Veeraj, Meera
 
-**Example 4 — exactly 5 characters long, starting with 'R':**
+**Why:** V-**ee**-raj and M-**ee**-ra. The `%` on both sides allows anything before and after.
+
+### Example 4 — exact length with `_`
+**Question:** Which names are exactly 5 letters long and start with R?
 ```sql
-SELECT name FROM students WHERE name LIKE 'R____';   -- R + 4 underscores = 5 chars total
+SELECT name FROM students WHERE name LIKE 'R____';   -- R + four underscores
 ```
-**Output:** Rahul *("Rahul" is exactly R-a-h-u-l, 5 characters)*
+**Output:** Rahul
 
-**Example 5 — email domain filtering, only college.edu addresses:**
+### Example 5 — real-life use: filtering by email domain
+**Question:** Which students have a college email address?
 ```sql
 SELECT name, email FROM students WHERE email LIKE '%@college.edu';
 ```
-**Output:**
 | name | email |
-|------|-------|
+|---|---|
 | Aditi | aditi@college.edu |
 | Rahul | rahul@college.edu |
 | Veeraj | veeraj@college.edu |
 | Sneha | sneha@college.edu |
-*(Kiran's gmail.com address and Meera's NULL email are both excluded.)*
 
-**Example 6 — second letter is 'a':**
+### Example 6 — NOT LIKE and the NULL trap
+**Question:** Which students do NOT have a college email address?
 ```sql
-SELECT name FROM students WHERE name LIKE '_a%';
+SELECT name FROM students WHERE email NOT LIKE '%@college.edu';
 ```
-**Output:** Rahul *("R-**a**-hul" — the only name with 'a' as its 2nd character)*
+**Output:** Kiran
 
-**Example 7 — negation, names that do NOT start with 'A':**
+**Why:** Meera has no email at all, and `NULL NOT LIKE ...` is UNKNOWN, so she is dropped. If you want her too, say so:
 ```sql
-SELECT name FROM students WHERE name NOT LIKE 'A%';
+WHERE email IS NULL OR email NOT LIKE '%@college.edu'   -- gives Kiran, Meera
 ```
-**Output:** Rahul, Veeraj, Sneha, Kiran, Meera *(everyone except Aditi)*
 
-**Example 8 — escaping a literal wildcard character:**
-```sql
-SELECT name FROM students WHERE name LIKE '50\%' ESCAPE '\\';
-```
-**Output:** *(0 rows — this is a syntax demonstration; none of our names literally contain the text "50%". The point is that without `ESCAPE`, a literal `%` in the pattern would be treated as the wildcard instead of a real percent sign.)*
-
-### 4.4 Points to remember
-- LIKE is case-insensitive by default under MySQL's common default collation (`utf8mb4_general_ci`/`_0900_ai_ci`) — `'a%'` and `'A%'` typically match the same rows. For case-sensitive matching, use `LIKE BINARY 'A%'` or `REGEXP` with a `BINARY` cast (Section 5, Example 7).
-- `LIKE` with no wildcards at all behaves just like `=`.
-- A leading `%` (Example 3 above, `'%ee%'`) prevents MySQL from using a normal index efficiently — it has to scan every row. Worth mentioning in interviews as a query-optimization point.
-- For anything more complex than these two wildcards can express (e.g. "starts with A **or** R" in a single condition), see REGEXP in Section 5.
-
-### 4.5 Interview questions
-- Difference between `%` and `_` wildcards?
-- Why can a leading `%` in a LIKE pattern hurt performance? *(See Example 3.)*
-- Is LIKE case-sensitive in MySQL by default?
+### Rules to remember
+- LIKE ignores upper/lower case by default in MySQL (`'a%'` and `'A%'` give the same rows). For an exact-case match, use `LIKE BINARY 'A%'`.
+- To search for a real `%` or `_`, put a backslash before it: `LIKE '50\%'`.
+- A pattern that **starts** with `%` (like `'%ee%'`) cannot use an index, so MySQL checks every row. `'A%'` can use an index.
 
 ---
 
-## 5. REGEXP — regular expression pattern matching
+## 5. REGEXP — when LIKE is not enough
 
-### 5.1 What REGEXP actually does
-- `LIKE` only understands two wildcards (`%` and `_`) — fine for simple patterns, but it can't express things like "starts with A or R," "ends in any vowel," or "is exactly 5 characters long" without an awkward workaround.
-- `REGEXP` (alias `RLIKE`) matches a column against a full **regular expression**, giving you the same pattern-matching power available in most programming languages.
+**Idea:** `LIKE` has only two symbols. `REGEXP` (regular expressions) can say things like "starts with A **or** R" or "ends with any vowel".
 
-### 5.2 Syntax
 ```sql
 SELECT columns FROM table_name WHERE column REGEXP 'pattern';
-SELECT columns FROM table_name WHERE column NOT REGEXP 'pattern';
-SELECT columns FROM table_name WHERE column RLIKE 'pattern';   -- RLIKE is just an alias for REGEXP
+SELECT columns FROM table_name WHERE column NOT REGEXP 'pattern';   -- RLIKE is another name for REGEXP
 ```
 
-### 5.3 Common pattern metacharacters
+**Symbols you need (these cover most real work):**
+
 | Symbol | Meaning | Example |
-|--------|---------|---------|
-| `^` | Start of string | `'^A'` — starts with A |
-| `$` | End of string | `'a$'` — ends with a |
-| `.` | Any single character | `'a.i'` — matches "adi", "abi", etc. |
-| `[...]` | Any one character from the set | `'[AR]'` — an A or an R |
-| `[^...]` | Any one character NOT in the set | `'[^aeiou]'` — a non-vowel |
-| `\|` | OR — matches either side | `'Rahul\|Kiran'` — either name |
-| `*` | Zero or more of the previous character | `'ab*'` — "a", "ab", "abb", ... |
-| `+` | One or more of the previous character | `'ab+'` — "ab", "abb", but not "a" |
-| `{n,m}` | Between n and m repetitions | `'a{2,3}'` — "aa" or "aaa" |
-| `[0-9]` | Any digit (character range) | `'[0-9]'` |
+|---|---|---|
+| `^` | start of text | `'^A'` = starts with A |
+| `$` | end of text | `'a$'` = ends with a |
+| `.` | any one character | `'a.i'` matches "adi" |
+| `[ ]` | any one character from the set | `'[AR]'` = an A or an R |
+| `[^ ]` | any one character NOT in the set | `'[^aeiou]'` = a non-vowel |
+| `\|` | OR | `'Rahul\|Kiran'` = either name |
+| `( )` | group parts together | `'(gmail\|yahoo)'` |
+| `{n}` | exactly n times | `'.{5}'` = any 5 characters |
+| `\\.` | a real dot (a plain `.` means "any character") | `'\\.com'` |
 
-### 5.4 Examples
-
-**Example 1 — starts with A or R (equivalent to two LIKE conditions OR'd together, but cleaner):**
+### Example 1 — starts with A or R
+**Question:** Which names start with A or R?
 ```sql
 SELECT name FROM students WHERE name REGEXP '^[AR]';
 ```
 **Output:** Aditi, Rahul
 
-**Example 2 — ends with any vowel:**
+**Why:** `[AR]` means "one letter, either A or R". With LIKE you would need `name LIKE 'A%' OR name LIKE 'R%'`.
+
+### Example 2 — ends with any vowel
+**Question:** Which names end with a vowel?
 ```sql
-SELECT name FROM students WHERE name REGEXP '[aeiouAEIOU]$';
+SELECT name FROM students WHERE name REGEXP '[aeiou]$';
 ```
 **Output:** Aditi, Sneha, Meera
-*(Note this is broader than File 02 Example 2 under LIKE — "Aditi" ends in 'i', a vowel, but wasn't caught by `'%a'` since that pattern only checks specifically for the letter 'a'.)*
 
-**Example 3 — contains a digit anywhere:**
-```sql
-SELECT name FROM students WHERE name REGEXP '[0-9]';
-```
-**Output:** *(0 rows — none of our names contain digits, which is exactly what you'd want this check to confirm on clean data)*
+**Why:** this is wider than Section 4 Example 2, which only found names ending in the letter `a`. Aditi ends in `i`, and now she is caught.
 
-**Example 4 — match one of several exact names using OR (`|`):**
-```sql
-SELECT name FROM students WHERE name REGEXP 'Rahul|Kiran|Veeraj';
-```
-**Output:** Rahul, Veeraj, Kiran
-
-**Example 5 — email domain check using REGEXP instead of LIKE:**
-```sql
-SELECT name, email FROM students WHERE email REGEXP '@college\\.edu$';
--- the backslash escapes '.' since '.' normally means "any character" in regex
-```
-**Output:**
-| name | email |
-|------|-------|
-| Aditi | aditi@college.edu |
-| Rahul | rahul@college.edu |
-| Veeraj | veeraj@college.edu |
-| Sneha | sneha@college.edu |
-*(Same result as Section 4 Example 5's LIKE version — this is the REGEXP way of expressing the identical filter.)*
-
-**Example 6 — names that are exactly 5 characters long:**
+### Example 3 — exact length
+**Question:** Which names are exactly 5 letters long?
 ```sql
 SELECT name FROM students WHERE name REGEXP '^.{5}$';
 ```
 **Output:** Aditi, Rahul, Sneha, Kiran, Meera
-*(Veeraj is the only 6-letter name, so it's the only one excluded.)*
 
-**Example 7 — case-sensitive matching:**
+**Why:** `^` and `$` pin both ends. `.{5}` is "any character, 5 times". Veeraj has 6 letters, so he is out.
+
+### Example 4 — one of several options, with a real dot
+**Question:** Which students use a Gmail or Yahoo address?
 ```sql
-SELECT name FROM students WHERE name REGEXP BINARY '^A';
+SELECT name, email FROM students WHERE email REGEXP '@(gmail|yahoo)\\.com$';
 ```
-**Output:** Aditi *(forcing `BINARY` makes the comparison case-sensitive — with our data every name is properly capitalized anyway, so the result looks the same as a case-insensitive check would, but the BINARY cast is what guarantees a lowercase 'aditi' would NOT match)*
+| name | email |
+|---|---|
+| Kiran | kiran@gmail.com |
 
-**Example 8 — NOT REGEXP, names that do NOT start with a vowel:**
+**Why:** `(gmail|yahoo)` allows either word. `\\.` is a real dot. (In a MySQL string you type two backslashes to send one to the regex engine.)
+
+### Example 5 — case matters?
+**Question:** Which names start with a **lowercase** a?
 ```sql
-SELECT name FROM students WHERE name NOT REGEXP '^[AEIOUaeiou]';
+SELECT name FROM students WHERE name REGEXP '^a';              -- Aditi  (case ignored by default)
+SELECT name FROM students WHERE REGEXP_LIKE(name, '^a', 'c');  -- (0 rows)  'c' = case-sensitive
 ```
-**Output:** Rahul, Veeraj, Sneha, Kiran, Meera *(everyone except Aditi, the only vowel-starting name)*
+**Why:** by default REGEXP ignores case, just like LIKE. Add the `'c'` option to `REGEXP_LIKE` when case must match.
 
-### 5.5 REGEXP vs LIKE
-| | LIKE | REGEXP |
-|---|------|--------|
-| Wildcards | `%` (any length), `_` (one char) only | Full regex: `^ $ . [] | * + {n,m}` and more |
-| Can match "starts with A OR R" in one condition | No — needs `OR`/`IN` | Yes — `'^[AR]'` (Example 1) |
-| Readability for simple patterns | Simpler | Overkill for a basic "starts with" check |
-| Performance | Can use an index if no leading `%` | Generally **cannot** use an index at all — always a full scan |
+### LIKE vs REGEXP
 
-### 5.6 Points to remember
-- `REGEXP` almost never uses an index, even when `LIKE` could — reserve it for cases `LIKE` genuinely can't express (like Examples 1, 2, and 6 above), not as a general replacement.
-- MySQL's regex engine (ICU-based, as of 8.0.4+) supports much more than the table above — but the basics in Section 5.3 cover the vast majority of interview and real-world needs.
-
-### 5.7 Interview questions
-- When would you reach for REGEXP instead of LIKE?
-- Why does REGEXP generally perform worse than LIKE on a large indexed column?
-- What does `'^[AR]'` match, and how would you write the same check using LIKE/OR instead? *(See Example 1.)*
+| LIKE | REGEXP |
+|---|---|
+| LIKE understands only `%` and `_`, so it is simple and easy to read for "starts with", "ends with" and "contains". | REGEXP understands full patterns such as `^`, `$`, `[ ]`, `\|` and `{n}`, so it can say things LIKE cannot. |
+| LIKE can use an index when the pattern does not start with `%`. | REGEXP almost never uses an index, so MySQL checks every row. |
+| Use LIKE first for simple searches. | Use REGEXP only when LIKE cannot express the pattern. |
 
 ---
 
 ## 6. IS NULL and IS NOT NULL
 
-### 6.1 Syntax
+**Idea:** to test for "unknown", use `IS NULL`. Never use `= NULL`.
+
 ```sql
 SELECT columns FROM table_name WHERE column IS NULL;
 SELECT columns FROM table_name WHERE column IS NOT NULL;
 ```
 
-### 6.2 Examples
-
-**Example 1 — students with marks not yet entered:**
+### Example 1 — find the missing values
+**Question:** Whose marks have not been entered yet?
 ```sql
 SELECT name FROM students WHERE marks IS NULL;
 ```
 **Output:** Meera
 
-**Example 2 — students with a complete profile (marks present):**
+### Example 2 — the mistake everyone makes once
+**Question:** What happens if we write the same thing with `=`?
 ```sql
-SELECT name FROM students WHERE marks IS NOT NULL;
+SELECT name FROM students WHERE marks = NULL;
 ```
-**Output:** Aditi, Rahul, Veeraj, Sneha, Kiran *(everyone except Meera)*
+**Output:** *(0 rows)*
 
-**Example 3 — multiple NULL checks together:**
+**Why:** `marks = NULL` is UNKNOWN for every row, so nothing is TRUE. `<> NULL` fails in the same way. Use `IS NULL` / `IS NOT NULL`.
+
+### Example 3 — several NULL checks
+**Question:** Which students are missing their age or their email?
 ```sql
 SELECT name FROM students WHERE age IS NULL OR email IS NULL;
 ```
-**Output:** Meera *(she's the only row with either `age` or `email` missing — in fact both are NULL for her)*
+**Output:** Meera
 
-**Example 4 — NULL-safe equality operator:**
+### Example 4 — NULL-safe equals `<=>` (MySQL only)
+**Question:** Can `NULL = NULL` ever be true?
 ```sql
-SELECT name FROM students WHERE marks <=> NULL;   -- equivalent to marks IS NULL
+SELECT NULL = NULL, NULL <=> NULL, 1 <=> 1;
 ```
-**Output:** Meera *(identical result to Example 1 — `<=>` against NULL behaves the same as `IS NULL`)*
+| `NULL = NULL` | `NULL <=> NULL` | `1 <=> 1` |
+|---|---|---|
+| NULL | 1 | 1 |
 
-### 6.3 Points to remember
-- `= NULL` and `<> NULL` **always** return no rows — NULL is "unknown," not a comparable value with standard operators.
-- `<=>` (NULL-safe equal, Example 4) is a MySQL-specific operator that *does* work with NULL directly — `a <=> b` is TRUE even when both `a` and `b` are NULL, unlike `a = b`.
-- `COUNT(column)` skips NULLs; `COUNT(*)` counts every row regardless.
+**Why:** plain `=` gives UNKNOWN when either side is NULL. `<=>` treats two NULLs as equal. So `marks <=> NULL` works the same as `marks IS NULL`.
 
-### 6.4 Interview questions
-- Why does `WHERE column = NULL` never return rows?
-- What does the `<=>` operator do differently from `=`? *(See Example 4.)*
+### Example 5 — NULL and counting
+**Question:** How many students are there, and how many have marks?
+```sql
+SELECT COUNT(*) AS total_students, COUNT(marks) AS students_with_marks FROM students;
+```
+| total_students | students_with_marks |
+|---:|---:|
+| 6 | 5 |
+
+**Why:** `COUNT(*)` counts rows. `COUNT(column)` counts only rows where that column is not NULL.
 
 ---
 
-## 7. CASE — conditional logic inside a query
+## 7. CASE — if / else inside a query
 
-### 7.1 Syntax — simple CASE
+**Idea:** CASE lets SQL choose a value per row, like `if / else if / else`. It checks the `WHEN`s **from top to bottom and stops at the first match**. If nothing matches and there is no `ELSE`, the result is `NULL`.
+
 ```sql
+-- Simple CASE: compare ONE column to exact values
 CASE column
     WHEN value1 THEN result1
     WHEN value2 THEN result2
-    ...
-    [ELSE default_result]
+    ELSE default_result
 END
-```
 
-### 7.2 Syntax — searched CASE (more flexible, used more often)
-```sql
+-- Searched CASE: each WHEN is its own condition (use this one most often)
 CASE
     WHEN condition1 THEN result1
     WHEN condition2 THEN result2
-    ...
-    [ELSE default_result]
+    ELSE default_result
 END
 ```
 
-### 7.3 Examples
-
-**Example 1 — simple CASE, map a department_id to a readable label:**
+### Example 1 — simple CASE: id to label
+**Question:** Show each student with a readable department name instead of 1 or 2.
 ```sql
 SELECT name,
        CASE department_id
@@ -530,9 +526,8 @@ SELECT name,
        END AS department_label
 FROM students;
 ```
-**Output:**
 | name | department_label |
-|------|---------------------|
+|---|---|
 | Aditi | CSE |
 | Rahul | ECE |
 | Veeraj | CSE |
@@ -540,21 +535,21 @@ FROM students;
 | Kiran | ECE |
 | Meera | CSE |
 
-**Example 2 — searched CASE, grade bucketing from marks (very common real pattern):**
+### Example 2 — searched CASE: marks to grade
+**Question:** Give each student a grade: A (90+), B (75+), C (60+), otherwise D. Show "Not Graded" if marks are missing.
 ```sql
 SELECT name, marks,
        CASE
            WHEN marks IS NULL THEN 'Not Graded'
-           WHEN marks >= 90 THEN 'A'
-           WHEN marks >= 75 THEN 'B'
-           WHEN marks >= 60 THEN 'C'
+           WHEN marks >= 90   THEN 'A'
+           WHEN marks >= 75   THEN 'B'
+           WHEN marks >= 60   THEN 'C'
            ELSE 'D'
        END AS grade
 FROM students;
 ```
-**Output:**
 | name | marks | grade |
-|------|-------|-------|
+|---|---|---|
 | Aditi | 91.50 | A |
 | Rahul | 78.20 | B |
 | Veeraj | 88.00 | B |
@@ -562,161 +557,179 @@ FROM students;
 | Kiran | 60.00 | C |
 | Meera | NULL | Not Graded |
 
-**Example 3 — CASE used inside WHERE (less common, but valid):**
-```sql
-SELECT name FROM students
-WHERE CASE WHEN department_id = 1 THEN marks > 90 ELSE marks > 70 END;
-```
-**Output:** Aditi, Sneha, Rahul
-*(For dept-1 students the bar is `marks > 90` — only Aditi and Sneha clear it. For dept-2 students the bar is `marks > 70` — only Rahul clears it; Kiran's 60.00 doesn't. Meera is excluded since her branch evaluates to `NULL > 90`, which is unknown.)*
+**Why:** the `IS NULL` check comes first so Meera never reaches the number checks.
 
-**Example 4 — CASE used inside ORDER BY, custom sort order not matching natural sort:**
+### Example 3 — order matters (a common mistake)
+**Question:** What if the *lowest* grade check is written first?
+```sql
+SELECT name,
+       CASE
+           WHEN marks >= 60 THEN 'C'
+           WHEN marks >= 75 THEN 'B'
+           WHEN marks >= 90 THEN 'A'
+           ELSE 'D'
+       END AS grade
+FROM students;
+```
+**Output:** all five graded students get `C` (Aditi with 91.50 as well), and Meera gets `D`.
+
+**Why:** `91.50 >= 60` is already TRUE on the first line, so CASE stops there. **Write the strictest condition first.** Meera falls to `ELSE` because her `marks >= 60` is UNKNOWN.
+
+### Example 4 — CASE inside ORDER BY: your own sort order
+**Question:** List students with Hyderabad first, then Chennai, then every other city. Inside each group, sort by name.
 ```sql
 SELECT name, city FROM students
 ORDER BY CASE city
              WHEN 'Hyderabad' THEN 1
-             WHEN 'Chennai' THEN 2
+             WHEN 'Chennai'   THEN 2
              ELSE 3
-         END;
+         END,
+         name;
 ```
-**Output (in this order):**
 | name | city |
-|------|------|
+|---|---|
 | Aditi | Hyderabad |
-| Veeraj | Hyderabad |
 | Meera | Hyderabad |
+| Veeraj | Hyderabad |
 | Rahul | Chennai |
-| Sneha | Mumbai |
 | Kiran | Delhi |
-*(Hyderabad rows sort first as a group (key 1), Chennai next (key 2), everything else — Mumbai and Delhi — falls into the ELSE bucket (key 3) and keeps its relative order.)*
+| Sneha | Mumbai |
 
-**Example 5 — CASE combined with aggregate functions (a pattern you'll reuse constantly later):**
+**Why:** CASE turns each city into a sort key (1, 2 or 3). `, name` sorts inside each group. Without it, the order inside a group is not guaranteed.
+
+### Example 5 — CASE + SUM: count different groups in one query
+**Question:** In one query, how many students got an A, how many scored below 90, and how many have no marks?
 ```sql
 SELECT
-    SUM(CASE WHEN marks >= 90 THEN 1 ELSE 0 END) AS a_grade_count,
-    SUM(CASE WHEN marks < 90 THEN 1 ELSE 0 END) AS below_a_count
+    SUM(CASE WHEN marks >= 90      THEN 1 ELSE 0 END) AS a_grade_count,
+    SUM(CASE WHEN marks < 90       THEN 1 ELSE 0 END) AS below_a_count,
+    SUM(CASE WHEN marks IS NULL    THEN 1 ELSE 0 END) AS not_graded_count
 FROM students;
 ```
-**Output:**
-| a_grade_count | below_a_count |
-|----------------|-----------------|
-| 2 | 3 |
-*(a_grade_count = Aditi + Sneha = 2. below_a_count = Rahul + Veeraj + Kiran = 3. Meera contributes 0 to both — `NULL >= 90` and `NULL < 90` are both unknown, so her row falls through to `ELSE 0` in each CASE.)*
+| a_grade_count | below_a_count | not_graded_count |
+|---:|---:|---:|
+| 2 | 3 | 1 |
 
-### 7.4 Points to remember
-- CASE evaluates top to bottom and **stops at the first matching WHEN** — order your conditions from most specific to least specific (Example 2 checks `marks IS NULL` first, before any numeric comparison, for exactly this reason).
-- Without an `ELSE`, unmatched rows return `NULL`.
-- The "CASE + SUM" pattern from Example 5 (conditional aggregation) is extremely common in real interview questions and dashboards — worth memorizing this shape early, it reappears heavily in the Aggregate Functions file.
-
-### 7.5 Interview questions
-- Difference between simple CASE and searched CASE?
-- What happens if no WHEN matches and there's no ELSE?
-- How would you count rows matching different conditions in a single query without multiple queries? *(See Example 5 — CASE + SUM/COUNT pattern.)*
+**Why:** each CASE gives 1 for a matching row and 0 for the rest, and `SUM` adds them up. 2 + 3 + 1 = 6 students. You will use this "conditional counting" pattern again and again in the Aggregate Functions file.
 
 ---
 
-## 8. Putting operators together — realistic combined example
+## 8. Everything together
+
+**Question:** From students living in a city that starts with H or C, admitted in 2023, who already have marks: show name, marks, city and a status ("Excellent" for 90+, "Needs Improvement" otherwise). Highest marks first.
 
 ```sql
 SELECT name, marks, city,
        CASE
-           WHEN marks IS NULL THEN 'Pending'
            WHEN marks >= 90 THEN 'Excellent'
            ELSE 'Needs Improvement'
        END AS status
 FROM students
-WHERE department_id IN (1, 2)
-  AND (city LIKE 'H%' OR city LIKE 'C%')
-  AND admission_date BETWEEN '2022-01-01' AND '2023-12-31'
+WHERE (city LIKE 'H%' OR city LIKE 'C%')
+  AND admission_date BETWEEN '2023-01-01' AND '2023-12-31'
   AND marks IS NOT NULL
 ORDER BY marks DESC;
 ```
-
-**Output:**
 | name | marks | city | status |
-|------|-------|------|--------|
+|---|---|---|---|
 | Aditi | 91.50 | Hyderabad | Excellent |
-| Veeraj | 88.00 | Hyderabad | Needs Improvement |
 | Rahul | 78.20 | Chennai | Needs Improvement |
 
-**How each filter narrowed it down, step by step:**
-- `department_id IN (1, 2)` — doesn't exclude anyone yet (everyone qualifies).
-- `city LIKE 'H%' OR city LIKE 'C%'` — keeps only Hyderabad/Chennai students: Aditi, Veeraj, Meera, Rahul. Drops Sneha (Mumbai) and Kiran (Delhi).
-- `admission_date BETWEEN '2022-01-01' AND '2023-12-31'` — everyone remaining still qualifies (all four admission dates fall in that window).
-- `marks IS NOT NULL` — drops Meera, whose marks is NULL. Left with Aditi, Veeraj, Rahul.
-- `ORDER BY marks DESC` — sorts the final three by marks, highest first.
+**How the rows shrink, one filter at a time:**
 
-This combined pattern (IN + LIKE + BETWEEN + IS NOT NULL + CASE, all together) is exactly the shape of a realistic "write this query" interview question.
+| Filter | Who is left | Who was dropped |
+|---|---|---|
+| (start) | all 6 students | — |
+| `city LIKE 'H%' OR city LIKE 'C%'` | Aditi, Rahul, Veeraj, Meera | Sneha (Mumbai), Kiran (Delhi) |
+| `admission_date BETWEEN '2023-01-01' AND '2023-12-31'` | Aditi, Rahul, Meera | Veeraj (admitted 2022) |
+| `marks IS NOT NULL` | Aditi, Rahul | Meera (no marks) |
+| `ORDER BY marks DESC` | Aditi, Rahul | (only changes the order) |
+
+---
+
+## 9. Practice — try before you look
+
+**Q1.** Students who do **not** live in Hyderabad and scored above 75.
+**Q2.** Students whose name has exactly 6 letters (use LIKE).
+**Q3.** Students with **no** email or a non-college email.
+**Q4.** Students admitted in June 2023 who do **not** live in Hyderabad.
+
+<details>
+<summary>Answers</summary>
+
+```sql
+-- Q1  → Rahul, Sneha
+SELECT name FROM students WHERE city <> 'Hyderabad' AND marks > 75;
+
+-- Q2  → Veeraj
+SELECT name FROM students WHERE name LIKE '______';   -- 6 underscores
+
+-- Q3  → Kiran, Meera
+SELECT name FROM students WHERE email IS NULL OR email NOT LIKE '%@college.edu';
+
+-- Q4  → Rahul, Sneha
+SELECT name FROM students
+WHERE admission_date BETWEEN '2023-06-01' AND '2023-06-30' AND city <> 'Hyderabad';
+```
+</details>
 
 ---
 
 ## 🧠 Quick Revision
 
-- **AND/OR/NOT** — `NOT` binds tightest, `OR` loosest; always parenthesize when mixing.
-- **IN / NOT IN** — cleaner than chained ORs; **NOT IN silently breaks if the list contains NULL** — use `NOT EXISTS` instead when unsure.
-- **BETWEEN** — inclusive both ends; reversed bounds silently return zero rows.
-- **LIKE** — `%` = any length, `_` = exactly one char; case-insensitive by default; leading `%` hurts index usage.
-- **REGEXP** — full regex power (`^ $ . [] | * + {n,m}`) beyond LIKE's two wildcards; almost never uses an index, so reserve it for patterns LIKE genuinely can't express.
-- **IS NULL / IS NOT NULL** — never use `=`/`<>` with NULL; `<=>` is MySQL's NULL-safe equality operator.
-- **CASE** — simple (matches exact values) vs searched (matches conditions); stops at first match; CASE+SUM is a reusable pattern for conditional counting.
+- **NULL** = unknown. Comparing with it gives UNKNOWN, and `WHERE` keeps only TRUE. Use `IS NULL` / `IS NOT NULL`.
+- **AND / OR / NOT** — `NOT` first, then `AND`, then `OR`. Use brackets whenever you mix AND and OR.
+- **IN / NOT IN** — shorter than many ORs. One `NULL` in a `NOT IN` list returns zero rows.
+- **BETWEEN** — includes both ends. Smaller value first, or you get nothing.
+- **LIKE** — `%` = any length, `_` = one character. Case-insensitive by default. A leading `%` is slow.
+- **REGEXP** — full patterns (`^ $ [ ] | { }`). Use it only when LIKE cannot do the job.
+- **CASE** — first matching `WHEN` wins, so put the strictest condition first. No `ELSE` means `NULL`. `SUM(CASE ...)` counts groups in one query.
+
+---
+
+## 📝 Interview Q&A
+
+**Q: What is the order of AND, OR, NOT?**
+`NOT` first, then `AND`, then `OR`. Use brackets to be safe. (Section 1, Example 4.)
+
+**Q: What does `WHERE a = 1 OR a = 2 AND b > 5` mean? How do you write "a is 1 or 2, and b > 5"?**
+It means `a = 1 OR (a = 2 AND b > 5)`. For the second meaning write `WHERE (a = 1 OR a = 2) AND b > 5`.
+
+**Q: Why can `NOT IN` return zero rows?**
+If the list has a `NULL`, each comparison `x <> NULL` is UNKNOWN, so no row can be TRUE. Use `NOT EXISTS` or remove NULLs from the list. (Section 2, Example 4.)
+
+**Q: Is BETWEEN inclusive? What if the bounds are reversed?**
+Inclusive on both ends. Reversed bounds (`BETWEEN 90 AND 70`) return no rows and no error.
+
+**Q: Difference between `%` and `_`?**
+`%` matches any number of characters (including none). `_` matches exactly one.
+
+**Q: Why is a leading `%` in LIKE slow?**
+MySQL cannot use an index to jump to a starting point, so it reads every row.
+
+**Q: Is LIKE case-sensitive in MySQL?**
+Not by default. Use `LIKE BINARY` for case-sensitive matching.
+
+**Q: When do you use REGEXP instead of LIKE?**
+When you need "A or R", "any vowel", "exactly n characters" and similar. For simple searches, LIKE is easier and can use an index.
+
+**Q: Why does `WHERE column = NULL` return nothing?**
+`= NULL` is always UNKNOWN. Use `IS NULL`.
+
+**Q: What does `<=>` do?**
+It is MySQL's NULL-safe equals: `NULL <=> NULL` is TRUE, while `NULL = NULL` is UNKNOWN.
+
+**Q: Simple CASE vs searched CASE?**
+Simple CASE compares one column to exact values. Searched CASE has a separate condition in each `WHEN`, so it can handle ranges.
+
+**Q: What if no WHEN matches and there is no ELSE?**
+The result is `NULL`.
+
+**Q: How do you count several groups in one query?**
+`SUM(CASE WHEN condition THEN 1 ELSE 0 END)` once per group. (Section 7, Example 5.)
 
 ---
 
 ## 📎 Sources
-- MySQL 8.0 Reference Manual — Operators & CASE — https://dev.mysql.com/doc/refman/8.0/en/
-- GeeksforGeeks SQL Operators — https://www.geeksforgeeks.org/sql-tutorial/
-
----
-
-## 📝 Interview Q&A — Answered
-
-**Q: What is operator precedence between AND, OR, NOT?**
-A: `NOT` binds tightest, then `AND`, then `OR` binds loosest — always parenthesize when mixing AND/OR to avoid relying on memorized precedence. (Section 1, Examples 4 and 7 both depend on this.)
-
-**Q: Rewrite `WHERE a = 1 OR a = 2 AND b > 5` to make the intended logic explicit.**
-A: It currently means `WHERE a = 1 OR (a = 2 AND b > 5)`. If instead you wanted "(a is 1 or 2) AND b > 5," you'd need to write `WHERE (a = 1 OR a = 2) AND b > 5` explicitly.
-
-**Q: Why can `NOT IN` silently return zero rows if the list contains a NULL?**
-A: `NOT IN` compares against every list item using `<>`; comparing anything to `NULL` evaluates to `UNKNOWN`, not `TRUE`, which silently breaks the entire condition for every row. (Section 2, Example 5 shows this directly — 0 rows returned even though every student's real department_id is 1 or 2.)
-
-**Q: How is `IN (...)` different from chaining multiple `OR` conditions?**
-A: They produce the same result, but `IN` is cleaner syntax, and MySQL's optimizer can often handle a list via `IN` more efficiently than a long chain of `OR`s.
-
-**Q: Is BETWEEN inclusive or exclusive of its endpoints?**
-A: Inclusive on both ends — `BETWEEN 70 AND 90` includes both 70 and 90 (Section 3, Example 1).
-
-**Q: What happens if you write `BETWEEN 90 AND 70` (values reversed)?**
-A: It silently returns zero rows instead of raising an error — MySQL expects the first value to be ≤ the second.
-
-**Q: Difference between `%` and `_` wildcards?**
-A: `%` matches any sequence of zero or more characters; `_` matches exactly one character. (Compare Section 4 Example 2, `'%a'`, against Example 4, `'R____'`.)
-
-**Q: Why can a leading `%` in a LIKE pattern hurt performance?**
-A: MySQL can't use an index to jump to a starting point when the pattern begins with `%` — it has to scan every row's value in full. (Section 4, Example 3, `'%ee%'`.)
-
-**Q: Is LIKE case-sensitive in MySQL by default?**
-A: No — under MySQL's common default collation, LIKE comparisons are case-insensitive. Use `LIKE BINARY` or `REGEXP` with a `BINARY` cast for case-sensitive matching.
-
-**Q: When would you reach for REGEXP instead of LIKE?**
-A: Whenever the pattern needs more power than `%`/`_` can express — e.g. "starts with A or R" (Section 5, Example 1), character classes, alternation, or repetition counts. For a simple "starts with"/"ends with"/"contains" check, LIKE is simpler and can use an index.
-
-**Q: Why does REGEXP generally perform worse than LIKE on a large indexed column?**
-A: REGEXP almost never lets MySQL use an index — it essentially always forces a full table scan to evaluate the pattern against every row, unlike LIKE without a leading `%`.
-
-**Q: What does `'^[AR]'` match, and how would you write the same check using LIKE/OR instead?**
-A: It matches any string starting with A or R (Section 5, Example 1 — matched Aditi and Rahul). Equivalent using LIKE: `WHERE name LIKE 'A%' OR name LIKE 'R%'`.
-
-**Q: Why does `WHERE column = NULL` never return rows?**
-A: NULL means "unknown" — comparing anything to unknown with `=` never evaluates to TRUE. Use `IS NULL` instead (Section 6, Example 1).
-
-**Q: What does the `<=>` operator do differently from `=`?**
-A: `<=>` is MySQL's NULL-safe equality operator — it returns TRUE when comparing two NULLs to each other, where plain `=` would return NULL/unknown. (Section 6, Example 4.)
-
-**Q: Difference between simple CASE and searched CASE?**
-A: Simple CASE compares one expression against a list of exact values (`CASE column WHEN value THEN ...`, Section 7 Example 1). Searched CASE evaluates independent boolean conditions per WHEN (`CASE WHEN condition THEN ...`, Section 7 Example 2), allowing ranges and comparisons, not just exact matches.
-
-**Q: What happens if no WHEN matches and there's no ELSE?**
-A: The CASE expression returns NULL for that row.
-
-**Q: How would you count rows matching different conditions in a single query without multiple queries?**
-A: Use CASE inside an aggregate: `SUM(CASE WHEN condition THEN 1 ELSE 0 END)` — a separate conditional count per column, all in one pass over the table. (Section 7, Example 5.)
+- MySQL 8.0 Reference Manual — Operators, Pattern Matching, Regular Expressions, CASE — https://dev.mysql.com/doc/refman/8.0/en/
+- GeeksforGeeks SQL Tutorial — https://www.geeksforgeeks.org/sql-tutorial/
