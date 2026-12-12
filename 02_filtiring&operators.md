@@ -8,6 +8,11 @@
 > 4. **Why** — one line on how the answer comes out
 >
 > Hard topics (NULL, precedence, NOT IN, CASE) get more examples. Easy topics get fewer.
+>
+> **Who this is for:** freshers preparing for SQL interviews, and juniors writing filters in a real job.
+> - 🎯 = **interviewers ask this a lot.**
+> - 💼 **At work** = a habit that saves you from bugs or slow queries in a real project.
+>
 > Sources: MySQL 8.0 Reference Manual, GeeksforGeeks
 
 ---
@@ -146,9 +151,12 @@ SELECT name FROM students WHERE NOT (marks > 80 AND department_id = 1);
 - Order: `NOT` first, then `AND`, then `OR`.
 - **Always use brackets** when you mix `AND` and `OR`. Do not rely on memory.
 
+> 💼 **At work:** a missing bracket does not cause an error. It silently returns wrong rows, so nobody notices until a report looks odd. Brackets also make code review easier, because the next person does not have to remember precedence.
+> `<>` and `!=` both mean "not equal" in MySQL. `<>` is the standard SQL form, so prefer it.
+
 ---
 
-## 2. IN and NOT IN — matching against a list
+## 2. 🎯 IN and NOT IN — matching against a list
 
 **Idea:** `IN (a, b, c)` is a short way to write `= a OR = b OR = c`.
 
@@ -208,8 +216,22 @@ SELECT name FROM students WHERE department_id NOT IN (1, NULL);
 
 **Why:** for Rahul, `NOT IN (1, NULL)` means `2 <> 1 AND 2 <> NULL`. That is `TRUE AND UNKNOWN = UNKNOWN`, so he is dropped. **One NULL in the list kills every row.**
 
-**Where this happens in real life:** `NOT IN (SELECT some_column ...)` where that column has even one NULL.
-**Fix:** use `NOT EXISTS` (covered in the Subqueries file), or add `WHERE some_column IS NOT NULL` inside the subquery.
+**Where this happens in real life:** `NOT IN (SELECT some_column ...)` where that column has even one NULL. The query worked for months, then one NULL row arrives and a report goes empty.
+
+**Safe version — `NOT EXISTS`** (the usual interview answer; fully covered in the Subqueries file):
+```sql
+-- Question: students who are NOT in the CSE department
+SELECT name FROM students s
+WHERE NOT EXISTS (
+    SELECT 1 FROM departments d
+    WHERE d.department_id = s.department_id AND d.department_name = 'CSE'
+);
+```
+**Output:** Rahul, Kiran
+
+**Why:** `NOT EXISTS` only asks "is there a matching row?" (yes or no). It never compares against NULL, so a NULL cannot break it. The other fix is to add `WHERE some_column IS NOT NULL` inside the subquery.
+
+> 💼 **At work:** treat `NOT IN (subquery)` as a warning sign. Use `NOT EXISTS`, or make sure the subquery column can never be NULL.
 
 ---
 
@@ -356,7 +378,9 @@ WHERE email IS NULL OR email NOT LIKE '%@college.edu'   -- gives Kiran, Meera
 ### Rules to remember
 - LIKE ignores upper/lower case by default in MySQL (`'a%'` and `'A%'` give the same rows). For an exact-case match, use `LIKE BINARY 'A%'`.
 - To search for a real `%` or `_`, put a backslash before it: `LIKE '50\%'`.
-- A pattern that **starts** with `%` (like `'%ee%'`) cannot use an index, so MySQL checks every row. `'A%'` can use an index.
+- 🎯 A pattern that **starts** with `%` (like `'%ee%'`) cannot use an index, so MySQL checks every row. `'A%'` can use an index.
+
+> 💼 **At work:** on a table with millions of rows, a search box built on `LIKE '%text%'` gets slow. Common fixes are "starts with" matching (`'text%'`) where the product allows it, or a `FULLTEXT` index for real word search.
 
 ---
 
@@ -439,7 +463,7 @@ SELECT name FROM students WHERE REGEXP_LIKE(name, '^a', 'c');  -- (0 rows)  'c' 
 
 ---
 
-## 6. IS NULL and IS NOT NULL
+## 6. 🎯 IS NULL and IS NOT NULL
 
 **Idea:** to test for "unknown", use `IS NULL`. Never use `= NULL`.
 
@@ -493,9 +517,27 @@ SELECT COUNT(*) AS total_students, COUNT(marks) AS students_with_marks FROM stud
 
 **Why:** `COUNT(*)` counts rows. `COUNT(column)` counts only rows where that column is not NULL.
 
+### Example 6 — 💼 showing a default instead of NULL in a report
+**Question:** Show every student's marks, but print 0 where marks are missing.
+```sql
+SELECT name, COALESCE(marks, 0) AS marks_or_zero FROM students;
+```
+| name | marks_or_zero |
+|---|---:|
+| Aditi | 91.50 |
+| Rahul | 78.20 |
+| Veeraj | 88.00 |
+| Sneha | 95.75 |
+| Kiran | 60.00 |
+| Meera | 0.00 |
+
+**Why:** `COALESCE(a, b, ...)` returns the first value that is not NULL. This changes only what you **see**. The stored value is still NULL.
+
+> 💼 **At work:** decide on purpose what a missing value means. "Not graded yet" is different from "scored 0". Do not hide that difference with a default unless the report really needs it.
+
 ---
 
-## 7. CASE — if / else inside a query
+## 7. 🎯 CASE — if / else inside a query
 
 **Idea:** CASE lets SQL choose a value per row, like `if / else if / else`. It checks the `WHEN`s **from top to bottom and stops at the first match**. If nothing matches and there is no `ELSE`, the result is `NULL`.
 
@@ -614,7 +656,51 @@ FROM students;
 
 ---
 
-## 8. Everything together
+## 8. 💼 Writing filters that run fast
+
+**Idea:** an index works like the index at the back of a book. It lets MySQL jump straight to the matching rows. But if you **wrap the column** in a function or maths, MySQL cannot use the index and must check every row. **Keep the bare column on the left, and do the work on the right.**
+
+*(This only matters when the column actually has an index. On a 6-row table you will not feel it, but on millions of rows it is the difference between milliseconds and minutes. Put `EXPLAIN` before a query to see whether MySQL plans to use an index.)*
+
+### Example 1 — dates
+**Question:** Who was admitted in 2023?
+
+Slow — the function runs on every row:
+```sql
+SELECT name FROM students WHERE YEAR(admission_date) = 2023;
+```
+Fast — a plain range on the bare column:
+```sql
+SELECT name FROM students
+WHERE admission_date >= '2023-01-01' AND admission_date < '2024-01-01';
+```
+**Output (both):** Aditi, Rahul, Sneha, Kiran, Meera
+
+**Why:** same rows, but the second query lets MySQL jump to the 2023 section of the index. The `< '2024-01-01'` end also stays correct for `DATETIME` columns (see the BETWEEN tip in Section 3).
+
+### Example 2 — maths on the column
+**Question:** Which students would pass 95 after a 5-mark bonus?
+
+Slow: `WHERE marks + 5 > 95`
+Fast: `WHERE marks > 90`
+
+**Output (both):** Aditi, Sneha
+
+**Why:** move the maths to the other side, so the column stays untouched.
+
+### Quick guide
+
+| Slow habit | Better habit |
+|---|---|
+| `WHERE YEAR(date_col) = 2023` runs a function on every row, so the index on `date_col` is ignored. | Use a range: `date_col >= '2023-01-01' AND date_col < '2024-01-01'`. |
+| `WHERE col + 5 > 95` does maths on the column. | Move the maths to the value side: `col > 90`. |
+| `LIKE '%text'` or `LIKE '%text%'` starts with a wildcard, so no index can be used. | Use `LIKE 'text%'` when "starts with" is enough, or a `FULLTEXT` index for word search. |
+| `REGEXP` is used for a simple "starts with" check. | Use `LIKE 'A%'` for simple cases and keep REGEXP for patterns LIKE cannot express. |
+| `NOT IN (subquery)` is slow on big lists and breaks on NULL. | Use `NOT EXISTS`. |
+
+---
+
+## 9. Everything together
 
 **Question:** From students living in a city that starts with H or C, admitted in 2023, who already have marks: show name, marks, city and a status ("Excellent" for 90+, "Needs Improvement" otherwise). Highest marks first.
 
@@ -647,7 +733,32 @@ ORDER BY marks DESC;
 
 ---
 
-## 9. Practice — try before you look
+## 10. 🎯 Interview drill — "What does this return?"
+
+Interviewers love these. Work out the answer on paper first, then open the answer.
+
+**D1.** `SELECT COUNT(*) FROM students WHERE marks <> 88;`
+**D2.** `SELECT name FROM students WHERE marks > 80 OR marks <= 80;` — how many rows: 5 or 6?
+**D3.** `SELECT name FROM students WHERE NOT (age = 17);`
+**D4.** `SELECT name FROM students WHERE age IN (16, NULL);`
+**D5.** `SELECT name FROM students WHERE marks BETWEEN 90 AND 70;`
+
+<details>
+<summary>Answers</summary>
+
+| # | Answer | Why |
+|---|---|---|
+| D1 | **4** | Aditi, Rahul, Sneha, Kiran. Veeraj has exactly 88, and Meera's NULL gives UNKNOWN, so both are dropped. |
+| D2 | **5 rows** (not 6) | It looks like "every possible value", but Meera's `marks` is NULL, so both sides are UNKNOWN and she never appears. |
+| D3 | **Rahul, Veeraj, Kiran** | Meera's `NOT (NULL = 17)` is UNKNOWN, so she is dropped. |
+| D4 | **Rahul, Kiran** | `IN` still matches the real value 16. The NULL in the list only hurts `NOT IN`. |
+| D5 | **0 rows** | The bounds are reversed. There is no error, only an empty result. |
+
+</details>
+
+---
+
+## 11. Practice — try before you look
 
 **Q1.** Students who do **not** live in Hyderabad and scored above 75.
 **Q2.** Students whose name has exactly 6 letters (use LIKE).
@@ -684,6 +795,8 @@ WHERE admission_date BETWEEN '2023-06-01' AND '2023-06-30' AND city <> 'Hyderaba
 - **LIKE** — `%` = any length, `_` = one character. Case-insensitive by default. A leading `%` is slow.
 - **REGEXP** — full patterns (`^ $ [ ] | { }`). Use it only when LIKE cannot do the job.
 - **CASE** — first matching `WHEN` wins, so put the strictest condition first. No `ELSE` means `NULL`. `SUM(CASE ...)` counts groups in one query.
+- **Speed** — keep the column bare on the left (`date_col >= ...`, not `YEAR(date_col) = ...`). Avoid a leading `%` in LIKE. Prefer `NOT EXISTS` to `NOT IN (subquery)`.
+- **Habit** — "`a OR NOT a`" does not cover every row when `a` can be NULL. Always ask: "what happens to the NULL rows?"
 
 ---
 
@@ -715,6 +828,21 @@ When you need "A or R", "any vowel", "exactly n characters" and similar. For sim
 
 **Q: Why does `WHERE column = NULL` return nothing?**
 `= NULL` is always UNKNOWN. Use `IS NULL`.
+
+**Q: Why is `WHERE YEAR(order_date) = 2023` slow, and how do you fix it?**
+The function runs on every row and stops MySQL from using the index on `order_date`. Use a range instead: `order_date >= '2023-01-01' AND order_date < '2024-01-01'`. (Section 8.)
+
+**Q: `NOT IN` or `NOT EXISTS` — which do you pick and why?**
+`NOT EXISTS`. A single NULL in the `NOT IN` list makes the whole condition UNKNOWN and returns nothing, while `NOT EXISTS` is not affected by NULLs. (Section 2, Example 4.)
+
+**Q: `WHERE marks > 80 OR marks <= 80` — does it return every row?**
+No. Rows where `marks` is NULL are dropped, because both checks are UNKNOWN. (Section 10, D2.)
+
+**Q: What is the difference between `COUNT(*)` and `COUNT(column)`?**
+`COUNT(*)` counts all rows. `COUNT(column)` skips rows where the column is NULL. (Section 6, Example 5.)
+
+**Q: How do you show a default value in place of NULL?**
+`COALESCE(column, default)` returns the first non-NULL value. It changes only the output, not the stored data. (Section 6, Example 6.)
 
 **Q: What does `<=>` do?**
 It is MySQL's NULL-safe equals: `NULL <=> NULL` is TRUE, while `NULL = NULL` is UNKNOWN.
