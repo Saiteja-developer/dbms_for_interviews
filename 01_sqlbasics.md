@@ -120,12 +120,13 @@ DELETE FROM students;              -- DML: removes rows one by one (WHERE allowe
 TRUNCATE TABLE students;           -- DDL: removes ALL rows at once, no WHERE, resets AUTO_INCREMENT
 DROP TABLE students;               -- DDL: removes rows AND the table itself
 ```
-| | DELETE | TRUNCATE | DROP |
-|---|---|---|---|
-| **Removes** | Only the rows you pick with `WHERE`, or all rows if you skip it. | Every row, but the table stays. | The table, its rows and its structure. |
-| **WHERE allowed?** | Yes. | No, it is all or nothing. | Not applicable. |
-| **Rollback?** | Yes, on InnoDB. | No, it auto-commits. | No, it auto-commits. |
-| **AUTO_INCREMENT** | Keeps counting where it left off. | Resets to 1. | The table is gone. |
+| Command | What it does |
+|---|---|
+| `DELETE` | `DELETE` removes only the rows you pick with `WHERE` (or all rows if you skip it), it can be rolled back on InnoDB, and the `AUTO_INCREMENT` counter keeps going from where it was. |
+| `TRUNCATE` | `TRUNCATE` removes every row at once but keeps the empty table, it accepts no `WHERE`, it auto-commits so it cannot be rolled back, and it resets `AUTO_INCREMENT` to 1. |
+| `DROP` | `DROP` removes the whole table with its rows and its structure, and it auto-commits so it cannot be rolled back. |
+
+> ⚠️ **Do not run these three on your real `students` table.** They are shown only to compare what each one does. Try them on a throwaway copy, for example `CREATE TABLE students_copy AS SELECT * FROM students;`.
 
 - `DROP TABLE IF EXISTS table_name;` avoids an error if the table is not there (useful in scripts).
 - A parent table (`departments`) cannot be dropped or truncated while a child (`students`) has a foreign key to it.
@@ -489,7 +490,7 @@ JOIN students b ON a.city = b.city AND a.student_id < b.student_id;
 
 ## 8. Practice
 
-**Q1.** Add a student named Kiran, age 16, ECE, marks 60, city Delhi (leave out the id).
+**Q1.** Add a practice student named Test, age 16, ECE, marks 60, city Delhi (leave out the id), then delete that row again so File 02's data stays clean.
 **Q2.** Show the names of students in Hyderabad, sorted A to Z.
 **Q3.** Show the two lowest scorers.
 
@@ -499,12 +500,14 @@ JOIN students b ON a.city = b.city AND a.student_id < b.student_id;
 ```sql
 -- Q1  (gets id 5)
 INSERT INTO students (name, age, department_id, marks, city)
-VALUES ('Kiran', 16, 2, 60.00, 'Delhi');
+VALUES ('Test', 16, 2, 60.00, 'Delhi');
+DELETE FROM students WHERE name = 'Test';      -- clean up
+ALTER TABLE students AUTO_INCREMENT = 5;       -- put the counter back, so Kiran gets id 5 in File 02 (deleted ids are not reused on their own)
 
 -- Q2  → Aditi, Veeraj
 SELECT name FROM students WHERE city = 'Hyderabad' ORDER BY name;
 
--- Q3  → Rahul 78.20, Veeraj 88.00   (run before adding Kiran in Q1)
+-- Q3  → Rahul 78.20, Veeraj 88.00
 SELECT name, marks FROM students ORDER BY marks ASC LIMIT 2;
 ```
 </details>
