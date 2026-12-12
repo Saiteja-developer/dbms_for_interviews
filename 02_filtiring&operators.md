@@ -28,10 +28,10 @@ ALTER TABLE students ADD admission_date DATE;
 UPDATE students SET email = 'aditi@college.edu',  admission_date = '2023-06-01' WHERE student_id = 1;
 UPDATE students SET email = 'rahul@college.edu',  admission_date = '2023-06-03' WHERE student_id = 2;
 UPDATE students SET email = 'veeraj@college.edu', admission_date = '2022-06-05' WHERE student_id = 3;
+UPDATE students SET email = 'sneha@college.edu',   admission_date = '2023-06-01' WHERE student_id = 4;   -- Sneha already exists from File 01
 
 INSERT INTO students (name, age, department_id, marks, city, email, admission_date)
 VALUES
-  ('Sneha', 17, 1, 95.75, 'Mumbai',    'sneha@college.edu', '2023-06-01'),
   ('Kiran', 16, 2, 60.00, 'Delhi',     'kiran@gmail.com',   '2023-07-10'),
   ('Meera', NULL, 1, NULL, 'Hyderabad', NULL,                '2023-06-01');
 ```
