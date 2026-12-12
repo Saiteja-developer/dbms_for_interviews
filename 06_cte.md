@@ -137,7 +137,7 @@ WITH RECURSIVE cte_name AS (
 )
 SELECT * FROM cte_name;
 ```
-**How it runs:** the anchor makes the first rows. The recursive part runs again and again, each time on the rows from the previous round. It **stops when a round returns no new rows**.
+**How it runs:** the anchor makes the first rows. The recursive part runs again and again, each time on the rows from the previous round. It **stops when a round returns no rows at all**.
 
 ### Example 1 — the simplest one: count 1 to 5
 **Question:** Generate the numbers 1 to 5.
@@ -263,7 +263,7 @@ SELECT x FROM n WHERE x % 2 = 0;
 
 - **CTE** = `WITH name AS (query)`. A named temporary result for one statement, used to make queries readable.
 - Several CTEs: one `WITH`, separated by commas. A CTE can use earlier ones.
-- **Recursive CTE** = anchor + `UNION ALL` + a part that refers to the CTE itself. It stops when a round adds no new rows.
+- **Recursive CTE** = anchor + `UNION ALL` + a part that refers to the CTE itself. It stops when a round returns no rows.
 - Typical uses: hierarchies (prerequisites, org charts), number and date lists.
 - Always limit recursion (`WHERE level < N`). The default safety cap is `cte_max_recursion_depth = 1000`.
 
@@ -278,7 +278,7 @@ It is named and read top to bottom, like steps in a recipe. A nested subquery ha
 No. It exists only for the one statement it belongs to. A view is the reusable version.
 
 **Q: What are the two parts of a recursive CTE?**
-The anchor gives the starting rows. The recursive part refers to the CTE itself and runs again on the previous round's rows until no new rows appear.
+The anchor gives the starting rows. The recursive part refers to the CTE itself and runs again on the previous round's rows until a round returns no rows.
 
 **Q: Why `UNION ALL` and not `UNION`?**
 A normal hierarchy has no duplicate rows, so `UNION ALL` avoids the extra de-duplication work.
