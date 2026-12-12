@@ -313,7 +313,7 @@ A saved query. It stores no data, and each read runs the query on the live table
 To simplify a complex query, to hide sensitive columns, and to give everyone one shared definition.
 
 **Q: Procedure vs function?**
-A procedure is called with `CALL` and can return many results through `OUT` parameters. A function is used inside a query and returns one value.
+A procedure is called with `CALL` and can send values back through `OUT` parameters and can also return result sets. A function is used inside a query and returns one value.
 
 **Q: What is a trigger and what are `OLD` and `NEW`?**
 Code that fires automatically on a table change. `OLD` is the row before the change and `NEW` is the row after it.
