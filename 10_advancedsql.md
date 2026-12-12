@@ -69,13 +69,13 @@ A view stores **the query**, not the data. Each time you read it, MySQL runs the
 **Question:** Give the front desk an easy list of student names with department names, without exposing marks.
 ```sql
 CREATE VIEW student_dept AS
-SELECT s.student_id, s.name, s.city, d.dept_name
+SELECT s.student_id, s.name, s.city, d.department_name
 FROM students s
 JOIN departments d ON s.department_id = d.department_id;
 
 SELECT * FROM student_dept WHERE city = 'Hyderabad';
 ```
-**Output:** Aditi (CSE), Veeraj (CSE)
+**Output:** Aditi (CSE), Meera (CSE), Veeraj (CSE)
 
 **Why:** the join is written once, and anyone can use `SELECT * FROM student_dept`. If the data in `students` changes, the view shows the new data.
 
@@ -116,7 +116,7 @@ DELIMITER ;
 
 CALL get_students_by_dept(2);
 ```
-**Output:** Arjun 88.00, Kiran 60.00, Meera NULL, Rahul 78.20
+**Output:** Arjun 88.00, Kiran 60.00, Rahul 78.20
 
 ### Example 2 — 🎯 OUT parameter
 **Question:** Get the number of students in a department back in a variable.
