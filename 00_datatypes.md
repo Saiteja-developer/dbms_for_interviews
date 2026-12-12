@@ -254,7 +254,7 @@ CREATE TABLE students (
 - `TEXT` = long text, and it needs a prefix length to be indexed.
 - `ENUM` = one value from a fixed list. Changing the list needs `ALTER TABLE`.
 - `DATETIME` = no time zone conversion, no 2038 limit. `TIMESTAMP` = UTC-based, shifts by time zone, ends in 2038.
-- Store ids, phone numbers and zip codes as text or int by meaning: if you never calculate with it, it is not a number.
+- Phone numbers and zip codes go in `VARCHAR`: you never calculate with them, and they can start with 0 or +. Row ids stay `INT` because they are keys, not quantities.
 
 ---
 
