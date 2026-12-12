@@ -10,6 +10,12 @@
 
 ## 0. Data used (the first 5 students)
 
+By now `students` also holds Meera and Arjun. To keep every output short and easy to check, we query a small **view** that holds only the first 5 students:
+```sql
+CREATE VIEW students5 AS SELECT * FROM students WHERE student_id <= 5;
+```
+Every query below uses `students5` instead of `students`. On your full table the counts would be higher (all 7 students).
+
 | student_id | name | admission_date | weekday |
 |---:|---|---|---|
 | 1 | Aditi | 2023-06-01 | Thursday |
@@ -40,7 +46,7 @@
 **Question:** How many students were admitted in each year?
 ```sql
 SELECT YEAR(admission_date) AS admission_year, COUNT(*) AS students
-FROM students
+FROM students5
 GROUP BY YEAR(admission_date)
 ORDER BY admission_year;
 ```
@@ -52,7 +58,7 @@ ORDER BY admission_year;
 **Question:** How many were admitted in each month?
 ```sql
 SELECT DATE_FORMAT(admission_date, '%Y-%m') AS ym, COUNT(*) AS students
-FROM students GROUP BY ym ORDER BY ym;
+FROM students5 GROUP BY ym ORDER BY ym;
 ```
 | ym | students |
 |---|---:|
@@ -66,9 +72,9 @@ FROM students GROUP BY ym ORDER BY ym;
 ### 🎯 Filter by year the fast way
 **Question:** Who was admitted in 2023?
 ```sql
-SELECT name FROM students WHERE YEAR(admission_date) = 2023;                                  -- works, but slow on big tables
+SELECT name FROM students5 WHERE YEAR(admission_date) = 2023;                                  -- works, but slow on big tables
 
-SELECT name FROM students WHERE admission_date >= '2023-01-01' AND admission_date < '2024-01-01';   -- fast
+SELECT name FROM students5 WHERE admission_date >= '2023-01-01' AND admission_date < '2024-01-01';   -- fast
 ```
 **Output (both):** Aditi, Rahul, Sneha, Kiran
 
@@ -97,7 +103,7 @@ SELECT DATEDIFF('2023-08-01', '2023-06-01') AS forward,
 **Question:** How many days passed between each student's admission and their first enrollment?
 ```sql
 SELECT s.name, DATEDIFF(MIN(e.enrollment_date), s.admission_date) AS days_to_first_enrollment
-FROM students s
+FROM students5 s
 JOIN enrollments e ON s.student_id = e.student_id
 GROUP BY s.student_id, s.name, s.admission_date
 ORDER BY s.student_id;
@@ -115,7 +121,7 @@ ORDER BY s.student_id;
 **Question:** How many days has each student been with us? (Today = 2024-01-01)
 ```sql
 SELECT name, DATEDIFF('2024-01-01', admission_date) AS days_enrolled   -- real code: CURDATE()
-FROM students ORDER BY days_enrolled DESC;
+FROM students5 ORDER BY days_enrolled DESC;
 ```
 | name | days_enrolled |
 |---|---:|
@@ -140,7 +146,7 @@ DATE_SUB(date, INTERVAL n unit)       date - INTERVAL n unit
 SELECT name, admission_date,
        DATE_ADD(admission_date, INTERVAL 30 DAY)  AS deadline,
        admission_date + INTERVAL 1 YEAR           AS one_year_mark
-FROM students;
+FROM students5;
 ```
 | name | admission_date | deadline | one_year_mark |
 |---|---|---|---|
@@ -152,7 +158,7 @@ FROM students;
 
 **💼 Common use — "in the last N days":**
 ```sql
-SELECT name FROM students WHERE admission_date >= CURDATE() - INTERVAL 90 DAY;
+SELECT name FROM students5 WHERE admission_date >= CURDATE() - INTERVAL 90 DAY;
 ```
 The column stays bare on the left, so the index can be used.
 
@@ -178,7 +184,7 @@ DATE_FORMAT(date, 'format')
 SELECT name,
        DATE_FORMAT(admission_date, '%d-%m-%Y')       AS dd_mm_yyyy,
        DATE_FORMAT(admission_date, '%W, %M %D %Y')   AS friendly
-FROM students;
+FROM students5;
 ```
 | name | dd_mm_yyyy | friendly |
 |---|---|---|
@@ -205,7 +211,7 @@ TIMESTAMPDIFF(unit, start, end)     -- unit: YEAR, MONTH, WEEK, DAY, HOUR, MINUT
 SELECT name,
        TIMESTAMPDIFF(MONTH, admission_date, '2024-01-01') AS months,
        TIMESTAMPDIFF(YEAR,  admission_date, '2024-01-01') AS years
-FROM students ORDER BY student_id;
+FROM students5 ORDER BY student_id;
 ```
 | name | months | years |
 |---|---:|---:|
@@ -224,7 +230,7 @@ SELECT CASE WHEN TIMESTAMPDIFF(YEAR, admission_date, '2024-01-01') < 1 THEN 'New
             WHEN TIMESTAMPDIFF(YEAR, admission_date, '2024-01-01') < 3 THEN 'Established'
             ELSE 'Senior' END AS tenure,
        COUNT(*) AS students
-FROM students GROUP BY tenure ORDER BY students DESC;
+FROM students5 GROUP BY tenure ORDER BY students DESC;
 ```
 | tenure | students |
 |---|---:|
@@ -280,14 +286,14 @@ FROM students GROUP BY tenure ORDER BY students DESC;
 
 ```sql
 -- Q1 → Rahul (Saturday), Veeraj (Sunday)
-SELECT name FROM students WHERE WEEKDAY(admission_date) IN (5, 6);
+SELECT name FROM students5 WHERE WEEKDAY(admission_date) IN (5, 6);
 
 -- Q2 → Aditi June 2023-06-30 ... Kiran July 2023-07-31
 SELECT name, MONTHNAME(admission_date) AS month_name, LAST_DAY(admission_date) AS month_end
-FROM students;
+FROM students5;
 
 -- Q3 → Aditi, Rahul, Sneha
-SELECT name FROM students
+SELECT name FROM students5
 WHERE admission_date >= '2023-07-01' - INTERVAL 30 DAY AND admission_date < '2023-07-01';
 ```
 </details>
